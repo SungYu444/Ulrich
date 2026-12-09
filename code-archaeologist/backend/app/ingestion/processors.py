@@ -29,6 +29,12 @@ class FileProcessor(Protocol):
 
     def remove(self, session: Session, ctx: ProcessContext, file: File) -> None: ...
 
+    def finalize(self, session: Session, ctx: ProcessContext) -> dict:
+        """Runs once per indexing job after all files were processed (e.g. cross-file resolution)."""
+        ...
+
 
 def get_processors() -> list[FileProcessor]:
-    return []
+    from app.parsing.processor import CodeProcessor
+
+    return [CodeProcessor()]

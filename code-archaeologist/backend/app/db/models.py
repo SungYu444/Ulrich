@@ -167,4 +167,54 @@ class File(Base):
                                                  onupdate=func.now(), nullable=False)
 
 
-__all__ = ["Base", "Repository", "Job", "IndexState", "Commit", "CommitFile", "FileContent", "File"]
+class Symbol(Base):
+    """A source symbol in the current snapshot. ``stable_key`` survives file renames and body edits."""
+
+    __tablename__ = "symbols"
+    __table_args__ = (
+        Index("ix_symbols_repo_name", "repository_id", "name"),
+        Index("ix_symbols_repo_stable", "repository_id", "stable_key"),
+        Index("ix_symbols_file", "file_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    repository_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("repositories.id", ondelete="CASCADE"), nullable=False)
+    file_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("files.id", ondelete="CASCADE"), nullable=False)
+    path: Mapped[str] = mapped_column(Text, nullable=False)
+    language: Mapped[str] = mapped_column(String(32), nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    qualified_name: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    parent_qualified_name: Mapped[str | None] = mapped_column(Text)
+    start_line: Mapped[int] = mapped_column(Integer, nullable=False)
+    end_line: Mapped[int] = mapped_column(Integer, nullable=False)
+    signature: Mapped[str] = mapped_column(Text, nullable=False)
+    docstring: Mapped[str | None] = mapped_column(Text)
+    body_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    stable_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    commit_sha: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class FileImport(Base):
+    """An import statement; ``resolved_path`` is set when it refers to a file/dir in the repository."""
+
+    __tablename__ = "file_imports"
+    __table_args__ = (
+        Index("ix_file_imports_file", "file_id"),
+        Index("ix_file_imports_repo_resolved", "repository_id", "resolved_path"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    repository_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("repositories.id", ondelete="CASCADE"), nullable=False)
+    file_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("files.id", ondelete="CASCADE"), nullable=False)
+    module: Mapped[str] = mapped_column(Text, nullable=False)
+    names: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
+    line: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False, server_default="import")
+    resolved_path: Mapped[str | None] = mapped_column(Text)
+
+
+__all__ = ["Base", "Repository", "Job", "IndexState", "Commit", "CommitFile", "FileContent", "File",
+           "Symbol", "FileImport"]

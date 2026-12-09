@@ -1,0 +1,391 @@
+"""Deterministic source-code symbol and import extraction with Tree-sitter.
+
+Supported languages: Python, JavaScript, TypeScript, TSX, Go. To add a language, register a
+grammar in ``_GRAMMARS`` and an extractor class in ``_EXTRACTORS``.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from functools import cache
+
+from tree_sitter import Language, Node, Parser
+
+MAX_SIGNATURE = 300
+MAX_DOCSTRING = 2000
+
+
+@dataclass
+class ExtractedSymbol:
+    name: str
+    qualified_name: str
+    kind: str  # function | method | class | interface | type | enum | struct | variable
+    start_line: int  # 1-based, inclusive (includes decorators/export keyword)
+    end_line: int
+    signature: str
+    docstring: str | None
+    body_hash: str
+    parent: str | None = None
+
+
+@dataclass
+class ExtractedImport:
+    module: str
+    names: list[str]
+    line: int
+    kind: str = "import"
+
+
+@dataclass
+class ParseResult:
+    symbols: list[ExtractedSymbol] = field(default_factory=list)
+    imports: list[ExtractedImport] = field(default_factory=list)
+    has_errors: bool = False
+
+
+def _grammar_loaders() -> dict[str, Callable[[], object]]:
+    import tree_sitter_go
+    import tree_sitter_javascript
+    import tree_sitter_python
+    import tree_sitter_typescript
+
+    return {
+        "python": tree_sitter_python.language,
+        "javascript": tree_sitter_javascript.language,
+        "typescript": tree_sitter_typescript.language_typescript,
+        "tsx": tree_sitter_typescript.language_tsx,
+        "go": tree_sitter_go.language,
+    }
+
+
+SUPPORTED_LANGUAGES = frozenset({"python", "javascript", "typescript", "tsx", "go"})
+
+
+@cache
+def _language(name: str) -> Language:
+    return Language(_grammar_loaders()[name]())
+
+
+def get_parser(language: str) -> Parser:
+    # Parsers are cheap; a new one per call keeps this thread-safe.
+    return Parser(_language(language))
+
+
+def stable_symbol_key(lineage_key: str, kind: str, qualified_name: str) -> str:
+    """Identity that survives file renames (lineage) and edits to the symbol body."""
+    return hashlib.sha256(f"{lineage_key}\0{kind}\0{qualified_name}".encode()).hexdigest()[:40]
+
+
+def _text(node: Node | None) -> str:
+    return node.text.decode("utf-8", errors="replace") if node is not None and node.text is not None else ""
+
+
+def _hash(node: Node) -> str:
+    return hashlib.sha256(re.sub(rb"\s+", b" ", node.text or b"").strip()).hexdigest()
+
+
+def _signature(node: Node, body_field: str = "body") -> str:
+    body = node.child_by_field_name(body_field)
+    raw = node.text or b""
+    if body is not None:
+        end = body.start_byte
+        for child in node.children:  # Python: stop at the ':' so comments before the block are excluded
+            if child.type == ":" and child.start_byte < body.start_byte:
+                end = child.end_byte
+        raw = raw[: end - node.start_byte]
+    sig = re.sub(r"\s+", " ", raw.decode("utf-8", errors="replace")).strip().rstrip("{:").strip()
+    return sig[:MAX_SIGNATURE]
+
+
+def _strip_comment(text: str) -> str:
+    lines = []
+    for line in text.splitlines():
+        line = line.strip()
+        line = re.sub(r"^(/\*\*?|\*/|\*|//+|#)\s?", "", line)
+        line = re.sub(r"\*/$", "", line).rstrip()
+        lines.append(line)
+    return "\n".join(lines).strip()
+
+
+def _leading_comments(node: Node) -> str | None:
+    """Comment block immediately preceding ``node`` (no blank-line gap)."""
+    parts: list[str] = []
+    expected_row = node.start_point[0]
+    sib = node.prev_sibling
+    while sib is not None and sib.type == "comment" and sib.end_point[0] >= expected_row - 1:
+        parts.append(_strip_comment(_text(sib)))
+        expected_row = sib.start_point[0]
+        sib = sib.prev_sibling
+    if not parts:
+        return None
+    return "\n".join(reversed(parts))[:MAX_DOCSTRING] or None
+
+
+class _Extractor:
+    def __init__(self, source: bytes):
+        self.source = source
+        self.result = ParseResult()
+        self._seen: dict[tuple[str, str], int] = {}
+
+    def add(self, node: Node, outer: Node, name: str, kind: str, parents: list[str], doc: str | None,
+            signature: str | None = None) -> str:
+        qualified = ".".join([*parents, name])
+        key = (kind, qualified)
+        self._seen[key] = self._seen.get(key, 0) + 1
+        if self._seen[key] > 1:  # overloads / redefinitions keep distinct identities
+            qualified = f"{qualified}#{self._seen[key]}"
+        self.result.symbols.append(ExtractedSymbol(
+            name=name, qualified_name=qualified, kind=kind,
+            start_line=outer.start_point[0] + 1, end_line=node.end_point[0] + 1,
+            signature=signature if signature is not None else _signature(node),
+            docstring=doc, body_hash=_hash(node), parent=".".join(parents) or None))
+        return qualified
+
+    def run(self, root: Node) -> ParseResult:
+        self.visit_block(root, [])
+        self.result.has_errors = root.has_error
+        return self.result
+
+    def visit_block(self, node: Node, parents: list[str]) -> None:
+        raise NotImplementedError
+
+
+class _PythonExtractor(_Extractor):
+    def _docstring(self, node: Node) -> str | None:
+        body = node.child_by_field_name("body")
+        if body is None or not body.named_children:
+            return None
+        first = body.named_children[0]
+        if first.type == "expression_statement" and first.named_children and first.named_children[0].type == "string":
+            raw = _text(first.named_children[0])
+            return re.sub(r'^[rRbBuUfF]*("""|\'\'\'|"|\')|("""|\'\'\'|"|\')$', "", raw).strip()[:MAX_DOCSTRING] or None
+        return None
+
+    def visit_block(self, node: Node, parents: list[str], in_class: bool = False) -> None:
+        for child in node.named_children:
+            outer = child
+            if child.type == "decorated_definition":
+                inner = child.child_by_field_name("definition")
+                if inner is None:
+                    continue
+                child = inner
+            if child.type == "function_definition":
+                name = _text(child.child_by_field_name("name"))
+                kind = "method" if in_class else "function"
+                q = self.add(child, outer, name, kind, parents, self._docstring(child))
+                body = child.child_by_field_name("body")
+                if body is not None:
+                    self.visit_block(body, q.split("."))
+            elif child.type == "class_definition":
+                name = _text(child.child_by_field_name("name"))
+                q = self.add(child, outer, name, "class", parents, self._docstring(child))
+                body = child.child_by_field_name("body")
+                if body is not None:
+                    self.visit_block(body, q.split("."), in_class=True)
+            elif child.type in ("import_statement", "import_from_statement"):
+                self._import(child)
+            elif child.type == "expression_statement" and not parents:
+                self._assignment(child, parents)
+            elif child.type in ("if_statement", "try_statement", "with_statement") and not parents:
+                # Module-level conditional definitions/imports (e.g. TYPE_CHECKING, try/except ImportError).
+                for block in child.named_children:
+                    if block.type == "block":
+                        self.visit_block(block, parents)
+                    elif block.type in ("else_clause", "except_clause", "finally_clause", "elif_clause"):
+                        for b in block.named_children:
+                            if b.type == "block":
+                                self.visit_block(b, parents)
+
+    def _assignment(self, stmt: Node, parents: list[str]) -> None:
+        for expr in stmt.named_children:
+            if expr.type == "assignment":
+                left = expr.child_by_field_name("left")
+                if left is not None and left.type == "identifier":
+                    self.add(expr, stmt, _text(left), "variable", parents, None,
+                             signature=re.sub(r"\s+", " ", _text(expr))[:MAX_SIGNATURE])
+
+    def _import(self, node: Node) -> None:
+        line = node.start_point[0] + 1
+        if node.type == "import_statement":
+            for n in node.named_children:
+                target = n.child_by_field_name("name") if n.type == "aliased_import" else n
+                self.result.imports.append(ExtractedImport(module=_text(target), names=[], line=line))
+        else:
+            module = _text(node.child_by_field_name("module_name"))
+            names = []
+            for n in node.children_by_field_name("name"):
+                target = n.child_by_field_name("name") if n.type == "aliased_import" else n
+                names.append(_text(target))
+            if any(c.type == "wildcard_import" for c in node.named_children):
+                names.append("*")
+            self.result.imports.append(ExtractedImport(module=module, names=names, line=line))
+
+
+_JS_FUNCTION_VALUES = {"arrow_function", "function_expression", "function", "generator_function"}
+_JS_DECLS = {
+    "function_declaration": "function", "generator_function_declaration": "function",
+    "class_declaration": "class", "abstract_class_declaration": "class",
+    "interface_declaration": "interface", "type_alias_declaration": "type", "enum_declaration": "enum",
+}
+
+
+class _JsExtractor(_Extractor):
+    def visit_block(self, node: Node, parents: list[str]) -> None:
+        for child in node.named_children:
+            self._statement(child, child, parents)
+
+    def _statement(self, child: Node, outer: Node, parents: list[str]) -> None:
+        t = child.type
+        if t == "export_statement":
+            decl = child.child_by_field_name("declaration")
+            if decl is not None:
+                self._statement(decl, child, parents)
+            elif child.child_by_field_name("source") is not None:
+                self._import_from(child, kind="reexport")
+            else:
+                value = child.child_by_field_name("value")
+                if value is not None and value.type in ("class", "function_expression", "arrow_function"):
+                    name = _text(value.child_by_field_name("name")) or "default"
+                    kind = "class" if value.type == "class" else "function"
+                    self.add(value, child, name, kind, parents, _leading_comments(outer))
+        elif t in _JS_DECLS:
+            name = _text(child.child_by_field_name("name"))
+            if not name:
+                return
+            kind = _JS_DECLS[t]
+            q = self.add(child, outer, name, kind, parents, _leading_comments(outer))
+            if kind == "class":
+                body = child.child_by_field_name("body")
+                if body is not None:
+                    self._class_body(body, q.split("."))
+        elif t in ("lexical_declaration", "variable_declaration") and not parents:
+            for decl in child.named_children:
+                if decl.type != "variable_declarator":
+                    continue
+                name_node = decl.child_by_field_name("name")
+                if name_node is None or name_node.type != "identifier":
+                    continue
+                value = decl.child_by_field_name("value")
+                if value is not None and value.type in _JS_FUNCTION_VALUES:
+                    sig = f"{_text(name_node)} = {_signature(value)}"[:MAX_SIGNATURE]
+                    self.add(value, outer, _text(name_node), "function", parents, _leading_comments(outer),
+                             signature=sig)
+                elif value is not None and value.type == "class":
+                    self.add(value, outer, _text(name_node), "class", parents, _leading_comments(outer))
+                else:
+                    self.add(decl, outer, _text(name_node), "variable", parents, _leading_comments(outer),
+                             signature=re.sub(r"\s+", " ", _text(child))[:MAX_SIGNATURE])
+                if value is not None and value.type == "call_expression":
+                    self._require(value)
+        elif t == "import_statement":
+            self._import_from(child)
+        elif t == "expression_statement" and not parents:
+            for c in child.named_children:
+                if c.type == "call_expression":
+                    self._require(c)
+
+    def _class_body(self, body: Node, parents: list[str]) -> None:
+        for member in body.named_children:
+            if member.type in ("method_definition", "abstract_method_signature", "method_signature"):
+                name = _text(member.child_by_field_name("name"))
+                if name:
+                    self.add(member, member, name, "method", parents, _leading_comments(member))
+
+    def _import_from(self, node: Node, kind: str = "import") -> None:
+        source = node.child_by_field_name("source")
+        if source is None:
+            return
+        module = _text(source).strip("'\"`")
+        names: list[str] = []
+        for n in _walk(node):
+            if n.type == "import_specifier" or n.type == "export_specifier":
+                nm = n.child_by_field_name("name")
+                if nm is not None:
+                    names.append(_text(nm))
+            elif n.type == "namespace_import":
+                names.append("*")
+            elif n.type == "import_clause":
+                for c in n.named_children:
+                    if c.type == "identifier":
+                        names.append(_text(c))
+        self.result.imports.append(ExtractedImport(module=module, names=names, line=node.start_point[0] + 1,
+                                                   kind=kind))
+
+    def _require(self, call: Node) -> None:
+        fn = call.child_by_field_name("function")
+        args = call.child_by_field_name("arguments")
+        if fn is None or _text(fn) != "require" or args is None or not args.named_children:
+            return
+        arg = args.named_children[0]
+        if arg.type == "string":
+            self.result.imports.append(ExtractedImport(module=_text(arg).strip("'\"`"), names=[],
+                                                       line=call.start_point[0] + 1, kind="require"))
+
+
+class _GoExtractor(_Extractor):
+    def visit_block(self, node: Node, parents: list[str]) -> None:
+        for child in node.named_children:
+            doc = _leading_comments(child)
+            if child.type == "function_declaration":
+                self.add(child, child, _text(child.child_by_field_name("name")), "function", [], doc)
+            elif child.type == "method_declaration":
+                receiver = child.child_by_field_name("receiver")
+                recv_type = ""
+                for n in _walk(receiver) if receiver is not None else []:
+                    if n.type == "type_identifier":
+                        recv_type = _text(n)
+                        break
+                self.add(child, child, _text(child.child_by_field_name("name")), "method",
+                         [recv_type] if recv_type else [], doc)
+            elif child.type == "type_declaration":
+                for spec in child.named_children:
+                    if spec.type not in ("type_spec", "type_alias"):
+                        continue
+                    typ = spec.child_by_field_name("type")
+                    kind = {"struct_type": "struct", "interface_type": "interface"}.get(
+                        typ.type if typ is not None else "", "type")
+                    self.add(spec, child, _text(spec.child_by_field_name("name")), kind, [],
+                             doc or _leading_comments(spec),
+                             signature=re.sub(r"\s+", " ", "type " + _text(spec))[:MAX_SIGNATURE])
+            elif child.type in ("const_declaration", "var_declaration"):
+                for spec in _walk(child):
+                    if spec.type in ("const_spec", "var_spec"):
+                        for nm in spec.children_by_field_name("name"):
+                            self.add(spec, child, _text(nm), "variable", [], doc,
+                                     signature=re.sub(r"\s+", " ", _text(spec))[:MAX_SIGNATURE])
+            elif child.type == "import_declaration":
+                for spec in _walk(child):
+                    if spec.type == "import_spec":
+                        path = _text(spec.child_by_field_name("path")).strip('"`')
+                        alias = spec.child_by_field_name("name")
+                        self.result.imports.append(ExtractedImport(
+                            module=path, names=[_text(alias)] if alias is not None else [],
+                            line=spec.start_point[0] + 1))
+
+
+def _walk(node: Node) -> Iterator[Node]:
+    stack = [node]
+    while stack:
+        n = stack.pop()
+        yield n
+        stack.extend(reversed(n.named_children))
+
+
+_EXTRACTORS: dict[str, type[_Extractor]] = {
+    "python": _PythonExtractor,
+    "javascript": _JsExtractor,
+    "typescript": _JsExtractor,
+    "tsx": _JsExtractor,
+    "go": _GoExtractor,
+}
+
+
+def parse_source(language: str, source: str | bytes) -> ParseResult:
+    if language not in SUPPORTED_LANGUAGES:
+        raise ValueError(f"unsupported language: {language}")
+    data = source.encode("utf-8") if isinstance(source, str) else source
+    tree = get_parser(language).parse(data)
+    return _EXTRACTORS[language](data).run(tree.root_node)

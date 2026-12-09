@@ -117,7 +117,8 @@ def index_repository(repository_id: uuid.UUID, branch: str | None = None, full: 
                 elif ch.change_type == "R" and ch.old_path:
                     _rename(s, repository_id, ch.old_path, ch.path)
                     stats["files_renamed"] += 1
-                    if ch.similarity is None or ch.similarity < 100:
+                    if ch.similarity is None or ch.similarity < 100 or \
+                            detect_language(ch.old_path) != detect_language(ch.path):
                         to_process.add(ch.path)
                 else:
                     to_process.add(ch.path)
@@ -130,6 +131,12 @@ def index_repository(repository_id: uuid.UUID, branch: str | None = None, full: 
             to_process = set(tree)
 
     _process_files(repo, git, head, tree, sorted(to_process), stats, progress)
+
+    progress(phase="relationships")
+    pctx = ProcessContext(repository=repo, commit_sha=head)
+    for proc in get_processors():
+        with session_scope() as s:
+            stats[f"{proc.name}_finalize"] = proc.finalize(s, pctx)
 
     with session_scope() as s:
         stmt = pg_insert(IndexState).values(repository_id=repository_id, branch=branch, last_commit_sha=head)
@@ -222,7 +229,9 @@ def _process_files(repo: Repository, git: GitRepository, head: str, tree: dict[s
             elif (entry.size or 0) > settings.max_file_bytes:
                 status = "too_large"
             if status:
-                _upsert_file(s, repo.id, entry, None, status)
+                f = _upsert_file(s, repo.id, entry, None, status)
+                for proc in processors:
+                    proc.remove(s, pctx, f)
                 stats["files_skipped"] += 1
             else:
                 readable.append(entry)
@@ -242,7 +251,9 @@ def _process_files(repo: Repository, git: GitRepository, head: str, tree: dict[s
                     data = blobs.get(e.sha)
                     content = _decode(data) if data is not None else None
                     if content is None:
-                        _upsert_file(s, repo.id, e, None, "binary" if data is not None else "missing")
+                        f = _upsert_file(s, repo.id, e, None, "binary" if data is not None else "missing")
+                        for proc in processors:
+                            proc.remove(s, pctx, f)
                         stats["files_skipped"] += 1
                         continue
                     digest = hashlib.sha256(data).hexdigest()  # type: ignore[arg-type]

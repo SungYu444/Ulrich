@@ -78,13 +78,13 @@ def _repo_out(db: Session, repo: Repository, detail: bool = False) -> Repository
     out.counts = _counts(db, repo.id)
     if detail:
         try:
-            out.branches = _git(repo).branches()
+            out.branches = git_for(repo).branches()
         except (GitError, AppError):
             out.branches = []
     return out
 
 
-def _git(repo: Repository) -> GitRepository:
+def git_for(repo: Repository) -> GitRepository:
     s = get_settings()
     path = resolve_repository_path(repo.local_path, s.repo_roots)
     return GitRepository(GitRunner(path, timeout=60))
