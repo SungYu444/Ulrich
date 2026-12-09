@@ -5,9 +5,11 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    Computed,
     DateTime,
     ForeignKey,
     Index,
@@ -18,7 +20,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -366,6 +368,45 @@ class DocChunk(Base):
     meta: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
 
 
+EVIDENCE_TSV = (
+    "setweight(to_tsvector('english'::regconfig, coalesce(title, '')), 'A') || "
+    "setweight(to_tsvector('english'::regconfig, left(body, 100000)), 'B') || "
+    "setweight(to_tsvector('simple'::regconfig, coalesce(title, '') || ' ' || coalesce(path, '')), 'C')"
+)
+
+
+class EvidenceItem(Base):
+    """Unified, redacted, provenance-carrying retrieval unit (commit, PR, issue, comment, doc chunk, symbol).
+
+    ``source_key`` identifies the origin row: commit sha, PR/issue number, ``<kind>:<github_id>`` for
+    comments, chunk id, or symbol stable key. Derived data only; rebuilt from source tables.
+    """
+
+    __tablename__ = "evidence_items"
+    __table_args__ = (
+        UniqueConstraint("repository_id", "source_type", "source_key", name="uq_evidence_source"),
+        Index("ix_evidence_tsv", "tsv", postgresql_using="gin"),
+        Index("ix_evidence_repo_path", "repository_id", "path"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    repository_id: Mapped[uuid.UUID] = _repo_fk()
+    source_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    source_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    path: Mapped[str | None] = mapped_column(Text)
+    start_line: Mapped[int | None] = mapped_column(Integer)
+    end_line: Mapped[int | None] = mapped_column(Integer)
+    url: Mapped[str | None] = mapped_column(Text)
+    occurred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    meta: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    tsv: Mapped[str] = mapped_column(TSVECTOR, Computed(EVIDENCE_TSV, persisted=True))
+    embedding: Mapped[list[float] | None] = mapped_column(Vector())
+    embedding_model: Mapped[str | None] = mapped_column(String(128))
+
+
 __all__ = ["Base", "Repository", "Job", "IndexState", "Commit", "CommitFile", "FileContent", "File",
            "Symbol", "FileImport", "PullRequest", "Issue", "GhComment", "PrCommit", "IssueLink",
-           "GithubSyncState", "DocChunk"]
+           "GithubSyncState", "DocChunk", "EvidenceItem"]

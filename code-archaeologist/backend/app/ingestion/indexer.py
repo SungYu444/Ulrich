@@ -30,6 +30,7 @@ from app.ingestion.languages import detect_language
 from app.ingestion.processors import ProcessContext, get_processors
 from app.jobs import JobContext, register_handler
 from app.logging_setup import get_logger
+from app.retrieval.evidence import refresh_evidence
 from app.security.paths import PathFilter, resolve_repository_path
 
 log = get_logger(__name__)
@@ -143,6 +144,10 @@ def index_repository(repository_id: uuid.UUID, branch: str | None = None, full: 
     with session_scope() as s:
         if has_github_data(s, repository_id):
             stats["github_links"] = rebuild_links(s, repository_id)
+
+    progress(phase="evidence")
+    with session_scope() as s:
+        stats["evidence"] = refresh_evidence(s, repository_id)
 
     with session_scope() as s:
         stmt = pg_insert(IndexState).values(repository_id=repository_id, branch=branch, last_commit_sha=head)

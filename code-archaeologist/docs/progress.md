@@ -164,8 +164,69 @@ Status legend: **Verified** = implemented, run, and tested on the development ho
 - Known limitations: RST/AsciiDoc directives are kept as text (not interpreted); title for RST
   changelogs is the first section heading (e.g. "Version 2.3.0").
 
+## Phase 6 — Hybrid retrieval — Verified
+
+**Implemented**
+
+- Evidence index: the `evidence_items` table (migration `0006`, which also creates the pgvector
+  extension).
+  - `app/retrieval/evidence.py` holds the redacted, incremental upsert and keeps embeddings
+    whose content is unchanged.
+  - It runs after every index job (phase `evidence`) and after every GitHub sync. See ADR 0008.
+- Embedders (`app/retrieval/embeddings.py`):
+  - `hash` is the default: local and deterministic, but lexical only.
+  - `fastembed` and `ollama` are optional. Ollama is refused at a non-loopback URL unless
+    `ALLOW_CLOUD_LLM=true`.
+  - `none` disables vectors.
+- `POST /api/search` (`app/retrieval/search.py`):
+  - Target resolution: symbol lookup, line range to innermost symbol, rename-aware path history,
+    and line-range history.
+  - Six candidate generators: fulltext, keyword, vector, target, history and links.
+  - Weighted RRF (k=60) followed by a separate rerank with boosts.
+  - Each result carries provenance, signals, boosts and relations, with explicit and inferred
+    links distinguished. See ADR 0003, updated to match the code.
+
+**Tests:** `tests/test_search.py`, 9 tests:
+- Embedder determinism.
+- RRF arithmetic.
+- Loopback guard and the remote-Ollama refusal.
+- The ADR 0002 chunk and the security commit rank in the top 5 for the export question.
+- Untargeted full-text search and keyword-identifier search.
+- Rename and line-range targeting.
+- GitHub explicit PR and issue links through the fake GitHub transport.
+- Incremental refresh: a re-index upserts and embeds 0; one new commit plus a doc embeds 2; a
+  delete removes 1.
+- Validation (422/400/404, path traversal) and degradation with no embedder.
+
+The full suite passes 84 tests and `ruff` is clean.
+
+**Bugs found and fixed while testing**
+- `rowcount` on the conditional upsert returned -1; it now counts `RETURNING` rows.
+- The identifier regex missed UPPER_SNAKE constants.
+
+**Manual verification** (real data, itsdangerous with synced GitHub data, port 8011)
+- A full re-index took 6.3 s wall time, of which the evidence refresh was 3.2 s for 1,901 items,
+  all embedded.
+- "Why was SHA-1 made optional for FIPS?" took 28 ms server-side. The top 5 included commit
+  `2f69e84` "support FIPS builds without SHA-1 (#378)", issue #375, PR #378, and the docs section
+  "General Concepts > Digest Method Security".
+- `Signer.derive_key` targeted: 302 ms, most of it line-range blame. Results included the symbol,
+  PR #141 "Key rotate" and its review comment.
+- Lower ranks still contain some noise, such as dependency-bump PRs.
+
+**Known limitations**
+- Hash embeddings are not semantic.
+- There is no ANN index (the vector dimension is unfixed), so vector search is an exact scan per
+  repository.
+- Symbol evidence holds the signature and docstring only, so module constants are found through
+  file targeting, not the keyword generator.
+- The evidence refresh re-reads all source rows on each run.
+
 ## Next steps
 
-- Phase 6: evidence index + hybrid search (add evidence refresh in `indexer.py` after finalize and
-  after GitHub sync); Phase 7: investigations; Phase 8: frontend.
-- Note: port 8000 may be occupied on this host; manual runs used `--port 8011`.
+Remaining phases:
+- Phase 7: investigations (deterministic narrator, optional LLM, citation validation).
+- Phase 8: frontend.
+- Phases 10–12: evaluation, security hardening, documentation and CI.
+
+Note: port 8000 may be occupied on this host; manual runs used `--port 8011`.

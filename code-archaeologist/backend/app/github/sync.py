@@ -17,6 +17,7 @@ from app.github.client import GitHubClient, GitHubError, RateLimitError, parse_t
 from app.github.linking import rebuild_links
 from app.jobs import JobContext, register_handler
 from app.logging_setup import get_logger
+from app.retrieval.evidence import refresh_evidence
 from app.security.redaction import redact
 
 log = get_logger(__name__)
@@ -149,6 +150,9 @@ def github_sync(ctx: JobContext) -> dict[str, Any]:
             st.rate_limit_remaining, st.rate_limit_reset_at = client.rate.remaining, client.rate.reset_at
             stats["requests"] = client.requests_made
             st.stats = dict(stats)
+        ctx.progress(phase="evidence")
+        with session_scope() as s:
+            stats["evidence"] = refresh_evidence(s, repo_id, parts=("github",))
         ctx.progress(phase="done")
         return stats
     except (GitHubError, RateLimitError) as exc:
