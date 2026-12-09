@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from typing import Any
 
 _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
@@ -36,7 +37,8 @@ def redact(text: str | None) -> str:
         return text or ""
     out = text
     for name, pattern in _PATTERNS:
-        out = pattern.sub(f"[REDACTED:{name}]", out)
+        # Keep line breaks so redacted code still lines up with stored symbol and evidence line ranges.
+        out = pattern.sub(lambda m, n=name: f"[REDACTED:{n}]" + "\n" * m.group(0).count("\n"), out)
 
     def _assign(m: re.Match[str]) -> str:
         value = m.group(3)
@@ -52,3 +54,14 @@ def redact(text: str | None) -> str:
 
 
 SENSITIVE_KEYS = {"authorization", "api_key", "token", "password", "secret", "github_token", "llm_api_key"}
+
+
+def redact_tree(value: Any) -> Any:
+    """Redact every string inside nested dicts/lists (keys are left unchanged)."""
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, dict):
+        return {k: redact_tree(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [redact_tree(v) for v in value]
+    return value

@@ -436,9 +436,45 @@ Real itsdangerous cold index: 677 commits in 2.7 s server time.
 - The dataset covers only the fixture. The itsdangerous run measures indexing and latency, not quality.
 - fastembed and the LLM narrator were not evaluated.
 
+## Phase 11 — Security and privacy — Verified
+
+**Method.** I added `backend/tests/test_security.py`. Its whole-API sweep plants a GitHub-format
+token in code, docs and a commit message, then calls every GET endpoint, search and an
+investigation.
+
+**Real leaks found.** The token was returned in 14 responses: the commit list (summaries), path
+and range history, the symbol list, detail and history (signature and docstring), the document
+list and chunks, search results, and investigations (raw commit messages). Nested structlog values
+were also not redacted.
+
+**Fixes.**
+- `RedactingJSONResponse` is now the default response class and runs `redact_tree` over every
+  JSON payload.
+- `redact` now preserves line breaks, so line numbers stay aligned.
+- The structlog processor is now recursive.
+
+**Verified.**
+- `test_security.py`: 4 passed. The 3 tests that failed before the fix now pass.
+- Full backend suite: 104 passed, in 5 min 08 s.
+- ruff: clean.
+- Evaluation re-run (2026-12-09T21:45:05Z): every quality metric is unchanged (recall@10 1.0,
+  citation validity 1.0, unsupported claim rate 0.0, forbidden-text hits 0). Search p50 is 192 ms
+  and investigation p50 is 207 ms.
+
+**Already in place and tested.** Request size limit, the API key in shared mode, path
+allowlisting, symlink rejection, no hook execution, the GET-only GitHub client, the cloud-LLM
+gate, repository deletion and retention. Data egress for each provider is documented in
+`security-model.md`.
+
+**Known limitations**
+- Redaction is pattern-based and best-effort.
+- Raw commit messages are stored unredacted in the database; only the API, log and LLM
+  boundaries are redacted.
+
 ## Next steps
 
 Remaining phases:
-- Phases 11–12: security hardening, documentation and CI.
+- Phase 12: documentation, a CI workflow and the README.
+- Phase 9 (optional): the VS Code extension.
 
 Note: port 8000 may be occupied on this host; manual runs used `--port 8011`.

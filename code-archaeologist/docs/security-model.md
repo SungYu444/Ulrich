@@ -51,3 +51,32 @@ Before content is stored in the evidence index, logged, or sent to an LLM, commo
 patterns are replaced with `[REDACTED:<type>]` (private key blocks, GitHub tokens, AWS access keys,
 Slack tokens, JWTs, generic `password/secret/token = value` assignments). Raw file contents shown in
 the code browser are also redacted. Redaction is best-effort and documented as such.
+
+Since Phase 11, redaction is also enforced at two choke points:
+
+- **API responses:** the application's default response class (`RedactingJSONResponse` in
+  `app/main.py`) runs `redact_tree` over every string in every JSON payload. Covered routes
+  include commit lists, symbol signatures and docstrings, document titles and chunks, search
+  results, and investigations. Multi-line matches such as private keys keep their line breaks, so
+  line numbers in the code browser stay correct.
+- **Logs:** the structlog processor redacts sensitive keys and secret patterns at any nesting
+  depth (dicts and lists), and in stdlib log messages.
+
+Stored raw Git metadata (for example commit messages in the `commits` table) is not rewritten. A
+database dump therefore still contains secrets that were committed to the repository; protect the
+database the way you protect the repository itself.
+
+## Verification (Phase 11)
+
+`backend/tests/test_security.py`:
+
+| Test | What it proves |
+|---|---|
+| `test_planted_secret_never_appears_in_any_api_response` | It plants a GitHub-format token in code (default argument, docstring, comment), a Markdown doc (heading and body) and a commit message. It then sweeps every GET endpoint, search and an investigation, and the token never appears, while redaction markers do. Before the fix, this test found real leaks in 14 responses. |
+| `test_repository_deletion_removes_every_indexed_row` | After `DELETE`, no row with that `repository_id` is left in any table. No orphaned `file_contents` remain, and the working copy is untouched. |
+| `test_investigation_retention` | Retention of `0` deletes nothing. Retention of 30 days deletes only the investigation that was backdated by 40 days. |
+| `test_logs_redact_secrets_in_messages_fields_and_nested_values` | Tokens in log messages, fields and nested dicts or lists are redacted. Before the fix, nested values leaked. |
+
+Other existing tests cover the request size limit (413), the API key in `shared` mode, path
+allowlisting and traversal, symlink rejection, Git hook non-execution, the GitHub client being
+GET-only, and the cloud-LLM authorization gate. See `docs/progress.md` for the test inventory.

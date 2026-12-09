@@ -8,15 +8,18 @@ from typing import Any
 
 import structlog
 
-from app.security.redaction import SENSITIVE_KEYS, redact
+from app.security.redaction import SENSITIVE_KEYS, redact_tree
 
 
 def _redact_processor(_logger: Any, _name: str, event_dict: dict[str, Any]) -> dict[str, Any]:
     for key, value in list(event_dict.items()):
         if key.lower() in SENSITIVE_KEYS:
             event_dict[key] = "[REDACTED]"
-        elif isinstance(value, str):
-            event_dict[key] = redact(value)
+        elif isinstance(value, dict):
+            event_dict[key] = {k: "[REDACTED]" if str(k).lower() in SENSITIVE_KEYS else redact_tree(v)
+                               for k, v in value.items()}
+        else:
+            event_dict[key] = redact_tree(value)
     return event_dict
 
 
