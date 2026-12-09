@@ -98,6 +98,35 @@ def test_documented_decision_is_explicit_and_cited(client, fixture_repo):
     assert listed[0]["target"]["symbol"] == "export_notes"
 
 
+def test_untargeted_question_uses_top_search_sources_as_inference_only(client, fixture_repo):
+    path, shas = fixture_repo
+    rid = _register(client, path)["id"]
+    _index(client, rid)
+    res = _investigate(client, rid, "What security problem did the streaming export have?", save=False)
+    assert res["target"]["path"] is None and res["target"]["symbol"] is None
+    # A source answers the question, but nothing ties it to code: never "explicitly documented".
+    assert res["confidence"]["classification"] == "strongly_supported_inference"
+    _assert_citations_resolve(res)
+    ev = {e["id"]: e for e in res["evidence"]}
+    assert res["documented_rationale"] and all(d["basis"] == "search_match" for d in res["documented_rationale"])
+    cited = {ev[c]["source_key"] for d in res["documented_rationale"] for c in d["citations"]} | \
+        {ev[c]["path"] for d in res["documented_rationale"] for c in d["citations"]}
+    assert shas["security"] in cited or "docs/adr/0002-manual-permission-check-for-export.md" in cited
+    claim = next(c for c in res["explanation"] if c["kind"] == "documented_rationale")
+    assert "not linked to specific code" in claim["text"]
+
+    # An undocumented decision stays unknown without a target, and the injected commit text is never used.
+    res = _investigate(client, rid, "Why was the cache TTL reduced?", save=False)
+    assert res["confidence"]["classification"] in ("unknown", "weak_inference")
+    assert not res["documented_rationale"]
+    assert "regulatory" not in _all_claim_text(res)
+
+    # A stem shared with an identifier ("notes" from NOTES_API_TOKEN) does not make an unrelated sentence an answer.
+    res = _investigate(client, rid, "Where is the NOTES_API_TOKEN setting documented?", save=False)
+    assert not res["documented_rationale"]
+    assert "ghp_" not in json.dumps(res)
+
+
 def test_undocumented_decision_is_not_fabricated(client, fixture_repo):
     path, shas = fixture_repo
     rid = _register(client, path)["id"]

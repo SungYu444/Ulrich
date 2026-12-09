@@ -402,12 +402,14 @@ def _stem(word: str) -> str:
     return word[:5] if len(word) >= 6 else word
 
 
-def _question_keywords(question: str, ev: _EvidenceSet, symbol_names: list[str]) -> list[str]:
-    """Topical keyword stems of the question; words present in most evidence carry no signal and are dropped."""
+def _question_keywords(question: str, ev: _EvidenceSet, symbol_names: list[str],
+                       drop_common: bool = True) -> list[str]:
+    """Topical keyword stems of the question; words present in most evidence carry no signal and are dropped
+    (unless ``drop_common`` is false: without a code target the evidence *is* the search result for these words)."""
     skip = _QUESTION_STOP | {n.lower() for n in symbol_names} | {n.rsplit(".", 1)[-1].lower() for n in symbol_names}
     stems = list(dict.fromkeys(_stem(w.lower()) for w in _WORD.findall(question) if w.lower() not in skip))
     docs = [e for e in ev.items if e.source_type not in ("code", "symbol")]
-    if len(docs) >= 8:
+    if drop_common and len(docs) >= 8:
         token_sets = [{t.lower() for t in _WORD.findall(f"{e.title} {e.body}")} for e in docs]
         stems = [s for s in stems
                  if sum(1 for ts in token_sets if any(_kw_match(s, t) for t in ts)) <= len(docs) // 2]
@@ -429,6 +431,16 @@ def _addresses_question(sentence: str, title: str, body: str, stems: list[str], 
     return names_symbol and (not stems or hits(body) >= need)
 
 
+def _addresses_untargeted(sentence: str, title: str, stems: list[str], question: str) -> bool:
+    """Stricter test for sources not tied to any code: at least two topical keywords, and every code identifier the
+    question names must appear verbatim (a stem like ``notes`` from ``NOTES_API_TOKEN`` is not enough)."""
+    idents = _IDENT.findall(question)
+    if idents and not all(re.search(rf"(?<![\w]){re.escape(i)}(?![\w])", f"{title}\n{sentence}") for i in idents):
+        return False
+    tokens = {t.lower() for t in _WORD.findall(f"{title}\n{sentence}")}
+    return len(stems) >= 2 and sum(1 for s in stems if any(_kw_match(s, t) for t in tokens)) >= 2
+
+
 def _kw_match(stem: str, token: str) -> bool:
     # Stems of long words match as prefixes ("deriv" ~ "derive"); short words must be whole ("int" !~ "interact"),
     # allowing a plural or a version suffix ("sha" ~ "sha1").
@@ -448,7 +460,10 @@ def _extract_rationale(ev: _EvidenceSet, target: dict, question: str) -> tuple[l
     seen: set[str] = set()
     sym = target.get("symbol") or {}
     names = list(dict.fromkeys(n for n in (sym.get("name"), sym.get("qualified_name")) if n))
-    stems = _question_keywords(question, ev, names)
+    # Without a code target nothing can be history-linked; a top-ranked source whose sentence addresses the question
+    # is then the best available answer (classified as an inference, never as explicitly documented).
+    untargeted = not (target.get("path") or target.get("symbol"))
+    stems = _question_keywords(question, ev, names, drop_common=not untargeted)
     # A document's topic spans its sections: the Context of an ADR names what its Decision section replaces.
     doc_text: dict[str, str] = {}
     for e in ev.items:
@@ -464,6 +479,11 @@ def _extract_rationale(ev: _EvidenceSet, target: dict, question: str) -> tuple[l
             if key in seen:
                 continue
             claim = {"text": s, "citations": [e.id], "source_title": e.title, "source_type": e.source_type}
+            if untargeted and e.link_class == "search_match" and (e.rank or 99) <= 5 \
+                    and _addresses_untargeted(s, e.title, stems, question):
+                documented.append({**claim, "basis": "search_match"})
+                seen.add(key)
+                continue
             if e.link_class in basis_for:
                 basis = basis_for[e.link_class]
                 if e.source_type == "pull_request":
@@ -601,9 +621,15 @@ def _deterministic_explanation(target: dict, code_ev: _Evidence | None, sym: Sym
                                "citations": [i["citation"]] + ([c["citation"]] if c["citation"] else [])})
     for d in documented[:6]:
         src = ev.get(d["citations"][0])
-        label = {"commit_message": "The commit message", "linked_pull_request": "The linked pull request",
-                 "linked_issue": "The linked issue", "linked_discussion": "A comment on a linked discussion",
-                 "documentation": "Documentation"}[d["basis"]]
+        if d["basis"] == "search_match":
+            kind = {"commit": "A commit message", "doc_chunk": "Documentation", "pull_request": "A pull request",
+                    "issue": "An issue", "comment": "A discussion comment"}.get(src.source_type if src else "",
+                                                                                "A source")
+            label = f"{kind} found by search (not linked to specific code)"
+        else:
+            label = {"commit_message": "The commit message", "linked_pull_request": "The linked pull request",
+                     "linked_issue": "The linked issue", "linked_discussion": "A comment on a linked discussion",
+                     "documentation": "Documentation"}[d["basis"]]
         claims.append({"kind": "documented_rationale", "text": f"{label} ({src.title if src else ''}) states: "
                        f"“{d['text']}”", "citations": d["citations"]})
     if confidence != "explicitly_documented":

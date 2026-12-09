@@ -369,9 +369,76 @@ or URLs.
   panel.
 - The code view has no syntax highlighting.
 - The file tree is not virtualised; 50k files are capped server-side by `MAX_REPO_FILES`.
+
+## Phase 10 — Testing and evaluation — Verified
+
+**Evaluation dataset**: `tests/evaluation/fixture_questions.json`, 22 questions. The gold labels for
+relevant sources, rationale sources, acceptable confidence and forbidden text were written from the
+fixture's construction.
+
+**Harness**: `scripts/run_evaluation.py` runs against a live backend. It does the following:
+- builds a fresh fixture;
+- indexes it three times (full, unchanged, and incremental with one commit);
+- runs search and investigation for every question;
+- computes recall@1/3/5/10, MRR, evidence recall, citation validity, rationale citation precision,
+  unsupported-claim rate, confidence accuracy, forbidden-text hits, latency p50/p95 and indexing
+  durations;
+- writes `eval-results/*.json`.
+
+**Measured** (run 2026-12-09T21:33:47Z; full table in `docs/evaluation.md`):
+
+| Metric | Value |
+|---|---|
+| Recall@5 / @10 | 0.886 / 1.0 |
+| Citation validity | 1.0 |
+| Rationale citation precision | 1.0 |
+| Unsupported claim rate | 0.0 |
+| Confidence accuracy | 1.0 (n=19) |
+| Forbidden-text hits | 0 |
+| Investigation latency p50 / p95 | 216 / 288 ms |
+
+Real itsdangerous cold index: 677 commits in 2.7 s server time.
+
+**Bugs found and fixed by the evaluation**
+- **Untargeted questions were always `unknown`.** The `strongly_supported_inference` branch was
+  unreachable. Untargeted questions now accept top-5 search-result sentences that address the question,
+  under stricter rules:
+  - at least two keyword hits are required;
+  - identifiers named in the question must appear verbatim;
+  - the keyword filter that drops words common to most evidence is not applied, since in untargeted mode
+    the evidence is the search result for those words;
+  - the claim is labelled "found by search (not linked to specific code)";
+  - such a claim is never classified as explicitly documented.
+- **A false positive found by the same evaluation (F22)** was fixed by the verbatim-identifier rule.
+- **Regression test**: `test_untargeted_question_uses_top_search_sources_as_inference_only`. It covers
+  three cases: a positive question, the undocumented cache question, and the `NOTES_API_TOKEN`
+  false-positive guard with no token leak.
+
+**Tests executed**
+- `tests/test_investigations.py`: 13 passed.
+- `ruff`: clean.
+- Evaluation: 3 recorded iterations, the final one at 0 errors.
+
+**Coverage of the Phase 10 checklist** (existing tests):
+- Git history parsing, merge commits, renames and deleted files: `test_git_history.py` and
+  `test_ingestion.py`.
+- Symbol extraction and stable keys across renames: `test_parsing.py` and `test_symbols.py`.
+- Incremental indexing: `test_ingestion.py` and the reconcile test.
+- GitHub pagination and rate limits: `test_github.py`, against a mocked HTTP layer; the live sync was
+  verified separately.
+- Retrieval ranking and renames: `test_search.py`.
+- Citation validation, missing evidence and prompt injection: `test_investigations.py`.
+- Migrations: `test_foundation.py::test_migrations_create_schema`.
+- API validation: across the suites.
+- Frontend: Vitest (13 tests) and Playwright (4 tests).
+
+**Known limitations**
+- The dataset covers only the fixture. The itsdangerous run measures indexing and latency, not quality.
+- fastembed and the LLM narrator were not evaluated.
+
 ## Next steps
 
 Remaining phases:
-- Phases 10–12: evaluation, security hardening, documentation and CI.
+- Phases 11–12: security hardening, documentation and CI.
 
 Note: port 8000 may be occupied on this host; manual runs used `--port 8011`.
