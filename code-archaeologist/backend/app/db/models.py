@@ -339,6 +339,33 @@ class GithubSyncState(Base):
     stats: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
 
 
+class DocChunk(Base):
+    """A structure-aware chunk of repository documentation with full provenance."""
+
+    __tablename__ = "doc_chunks"
+    __table_args__ = (
+        Index("ix_doc_chunks_file", "file_id"),
+        Index("ix_doc_chunks_repo_path", "repository_id", "path"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    repository_id: Mapped[uuid.UUID] = _repo_fk()
+    file_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("files.id", ondelete="CASCADE"), nullable=False)
+    path: Mapped[str] = mapped_column(Text, nullable=False)
+    commit_sha: Mapped[str] = mapped_column(String(64), nullable=False)
+    doc_title: Mapped[str] = mapped_column(Text, nullable=False)
+    doc_kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    heading: Mapped[str | None] = mapped_column(Text)
+    heading_path: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
+    level: Mapped[int] = mapped_column(Integer, nullable=False)
+    ordinal: Mapped[int] = mapped_column(Integer, nullable=False)
+    start_line: Mapped[int] = mapped_column(Integer, nullable=False)
+    end_line: Mapped[int] = mapped_column(Integer, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    meta: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
+
+
 __all__ = ["Base", "Repository", "Job", "IndexState", "Commit", "CommitFile", "FileContent", "File",
            "Symbol", "FileImport", "PullRequest", "Issue", "GhComment", "PrCommit", "IssueLink",
-           "GithubSyncState"]
+           "GithubSyncState", "DocChunk"]

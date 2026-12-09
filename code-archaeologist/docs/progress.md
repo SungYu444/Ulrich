@@ -139,8 +139,33 @@ Status legend: **Verified** = implemented, run, and tested on the development ho
   cross-references are not fetched (would need GraphQL/timeline API); first sync of very large
   repositories is bounded by `GITHUB_MAX_PAGES` for pulls (newest first); PR commit lists are
   capped at 250 by GitHub; GitHub Enterprise URLs are supported via `GITHUB_API_URL` but untested.
+
+## Phase 5 — Document ingestion — Verified
+
+- `app/documents/chunking.py`: deterministic structure-aware chunker for Markdown (ATX + setext,
+  fence-aware, YAML front matter skipped), reStructuredText (over/underline levels), AsciiDoc, and
+  plain text. One chunk per heading section with breadcrumb `heading_path`; sections larger than
+  2400 chars split only on paragraph boundaries outside code fences. 1-based inclusive line ranges,
+  sha256 content hash per chunk. Document `kind` (adr/readme/changelog/design/doc) and ADR `status`.
+- `app/documents/processor.py` `DocumentProcessor` (registered in `get_processors`): runs for
+  `DOC_LANGUAGES`, skips license/notice boilerplate, honours global + per-repo exclusion patterns
+  (applied upstream by the indexer), sets `parse_status = chunked`; finalize re-syncs paths after renames.
+- Table `doc_chunks` (migration 0005): repository, file, path, commit_sha (snapshot revision read),
+  doc title/kind, heading, heading_path, level, ordinal, lines, content, content_hash, meta.
+- API: `GET /api/repositories/{id}/documents?kind=`, `GET .../documents/chunks?path=`,
+  `GET .../documents/chunks/{chunk_id}` (content passed through secret redaction).
+- Tests: `tests/test_documents.py` (5 unit + 2 integration: fixture ADR provenance/line numbers,
+  redaction, path traversal rejection, incremental update keeps unchanged docs' revision, exclusions).
+  Full suite 75 passed before the front-matter fix; doc + symbol tests re-run after it (12 passed); ruff clean.
+- Manual on itsdangerous (full re-index 985 ms): 15 documents (RST docs, CHANGES.rst, README),
+  correct heading breadcrumbs and line ranges. Found and fixed a bug: empty front-matter `title: ''`
+  swallowed the next line and front matter could be read as a setext heading (regression test added).
+  Subsequent incremental run: `unchanged`.
+- Known limitations: RST/AsciiDoc directives are kept as text (not interpreted); title for RST
+  changelogs is the first section heading (e.g. "Version 2.3.0").
+
 ## Next steps
 
-- Phase 5: docs chunking processor (DocumentProcessor in `get_processors`); Phase 6: evidence index + hybrid
-  search (re-add evidence refresh in `indexer.py` after finalize); Phase 7: investigations; Phase 8: frontend.
+- Phase 6: evidence index + hybrid search (add evidence refresh in `indexer.py` after finalize and
+  after GitHub sync); Phase 7: investigations; Phase 8: frontend.
 - Note: port 8000 may be occupied on this host; manual runs used `--port 8011`.

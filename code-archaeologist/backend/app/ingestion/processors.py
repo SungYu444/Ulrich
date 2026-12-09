@@ -35,6 +35,7 @@ class FileProcessor(Protocol):
 
 
 def get_processors() -> list[FileProcessor]:
+    from app.documents.processor import DocumentProcessor
     from app.parsing.processor import CodeProcessor
 
-    return [CodeProcessor()]
+    return [CodeProcessor(), DocumentProcessor()]
