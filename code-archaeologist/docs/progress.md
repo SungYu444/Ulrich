@@ -1,4 +1,4 @@
-﻿# Progress
+# Progress
 
 Status legend: **Verified** = implemented, run, and tested on the development host.
 **Unverified** = implemented but not executed in this environment. **Not started**.
@@ -222,10 +222,84 @@ The full suite passes 84 tests and `ruff` is clean.
   file targeting, not the keyword generator.
 - The evidence refresh re-reads all source rows on each run.
 
+## Phase 7 — Historical reasoning engine — Verified (deterministic narrator; live LLM unverified)
+
+**What was built**
+- `app/reasoning/engine.py`: the investigation workflow. It resolves the target (file, symbol or
+  line range; a single unambiguous identifier in the question can be inferred and is flagged in
+  `warnings`) and runs hybrid search. It then builds an evidence set with stable IDs `E1..En`:
+  1. the current code excerpt (redacted);
+  2. the search results;
+  3. the full target history (up to 15 commits);
+  4. explicitly and inferred-linked PRs and issues;
+  5. the target symbol.
+
+  From that set it derives the timeline, three tiers of rationale (documented, change, possibly
+  related), the confidence class (ADR 0004), unknowns, and fact/inference/unknown claims. Every
+  citation is validated.
+- Injection-like evidence ("ignore previous instructions", role tags, …) is flagged, surfaced in
+  `warnings`, and excluded from rationale and from the LLM payload.
+- `app/llm/providers.py`: optional Ollama and OpenAI-compatible narrators.
+  - A non-loopback endpoint requires three separate consents: `ALLOW_CLOUD_LLM`, the repository's
+    `allow_cloud_llm`, and the request's `allow_cloud_llm`. Otherwise the request returns 403
+    `remote_ai_not_allowed`.
+  - Redirects are not followed.
+  - LLM claims are validated (ADR 0004); on failure the result falls back to deterministic output
+    with `narrator.fallback_reason`.
+- `app/api/investigations.py`: `POST /api/investigations` (201, stored unless `save=false`),
+  `GET /api/investigations[?repository_id]`, `GET /api/investigations/{id}`, and
+  `DELETE /api/investigations/{id}`. Migration `0007` adds the `investigations` table. Records
+  cascade when their repository is deleted, and retention follows `INVESTIGATION_RETENTION_DAYS`.
+
+**Tests**: `tests/test_investigations.py`, 11 tests, all passing.
+- Documented decision → `explicitly_documented`, cited by the commit message and ADR 0002 (not
+  ADR 0001).
+- Undocumented TTL → `unknown`, and the injected "regulatory compliance" commit never leaks.
+- An unrelated question about the same function → `weak_inference`; the security reason is only
+  listed as change rationale.
+- Target inference.
+- GitHub: PR #12 is an explicit link, issue #11 is not duplicated, and the injected PR comment is
+  ignored.
+- LLM claim validation through a mock transport: invented SHAs, unknown IDs, uncited claims and
+  injection echoes are rejected; reasons cannot be asserted when the class is `unknown`; non-JSON
+  replies fall back.
+- Cloud-consent gating (400/403), API validation, deletion and cascade.
+
+**Bugs found and fixed through manual verification**
+- *Overclaiming.* On itsdangerous every question, including "why int timestamps?", returned
+  `explicitly_documented`, because any "because" sentence from any PR linked to any commit of the
+  file counted as rationale. A question-relevance gate now separates documented rationale from
+  change rationale, and keyword matching uses whole words for short words.
+- *Duplicate issue links.* Issue links reached through both a commit and its PR were duplicated;
+  they are now merged with a `via` list.
+
+**Manual verification** (dev DB at migration 0007, itsdangerous with synced GitHub data, server
+timings)
+
+| Question (target) | Class | Documented rationale cites | Total |
+|---|---|---|---|
+| Why is SHA-1 accessed lazily instead of at import time? (`signer.py`) | explicitly_documented | PR #378 "…accessed lazily so that it fails at runtime rather than at import time", issue #375 | 209 ms |
+| Why was SHA-1 made optional or changed for the digest method? (`Signer`) | weak_inference | — (8 change-rationale sentences shown) | 863 ms |
+| Why does derive_key support multiple key derivation methods? (`Signer.derive_key`) | weak_inference | — | 465 ms |
+| Why does the timestamp signer use int timestamps? (`timed.py`) | weak_inference | — | 158 ms |
+| Why can the secret key be a list of keys? (`Signer`) | explicitly_documented | PR #141 "Key rotate", review comment by davidism; plus one adjacent salt sentence (lexical overlap) | 341 ms |
+
+Most of the time is spent in search; the reasoning step itself is under 60 ms.
+
+**Not verified**: a live LLM narrator. Ollama is not installed on this host (`/api/tags` is
+unreachable), so only the mock-transport contract tests cover it.
+
+**Known limitations**
+- Cue detection and question relevance are lexical heuristics: synonyms are missed (conservative),
+  and adjacent sentences sharing two keywords can be promoted (the quote and source are always
+  shown).
+- The optional "commit or branch" input is not implemented; investigations run against the
+  indexed snapshot.
+- Search's `target.history` returns raw commit messages without redaction. To be fixed in Phase 11.
+
 ## Next steps
 
 Remaining phases:
-- Phase 7: investigations (deterministic narrator, optional LLM, citation validation).
 - Phase 8: frontend.
 - Phases 10–12: evaluation, security hardening, documentation and CI.
 

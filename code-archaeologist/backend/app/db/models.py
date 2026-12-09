@@ -407,6 +407,24 @@ class EvidenceItem(Base):
     embedding_model: Mapped[str | None] = mapped_column(String(128))
 
 
+class Investigation(Base):
+    """A stored investigation result (subject to ``INVESTIGATION_RETENTION_DAYS``)."""
+
+    __tablename__ = "investigations"
+    __table_args__ = (Index("ix_investigations_repo_created", "repository_id", "created_at"),
+                      Index("ix_investigations_created", "created_at"))
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    repository_id: Mapped[uuid.UUID] = _repo_fk()
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    request: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    result: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    confidence: Mapped[str] = mapped_column(String(40), nullable=False)
+    narrator: Mapped[str] = mapped_column(String(64), nullable=False)
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = _now()
+
+
 __all__ = ["Base", "Repository", "Job", "IndexState", "Commit", "CommitFile", "FileContent", "File",
            "Symbol", "FileImport", "PullRequest", "Issue", "GhComment", "PrCommit", "IssueLink",
-           "GithubSyncState", "DocChunk", "EvidenceItem"]
+           "GithubSyncState", "DocChunk", "EvidenceItem", "Investigation"]
