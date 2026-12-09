@@ -10,13 +10,13 @@ Status legend: **Verified** = implemented, run, and tested on the development ho
 - `.env.example` could not be created: the path is blocked by an organization content-exclusion
   policy in this environment. All variables are documented in `docs/setup.md` instead.
 
-## Phase 0 â€” Inspection and planning â€” Verified
+## Phase 0 — Inspection and planning — Verified
 
 - Repository contained only `README.md`; project created under `code-archaeologist/`.
 - Created `docs/architecture.md`, `docs/implementation-plan.md`, `docs/security-model.md`,
-  `docs/decisions/0001â€¦0007`.
+  `docs/decisions/0001…0007`.
 
-## Phase 1 â€” Foundation â€” Verified (except Docker Compose: Unverified)
+## Phase 1 — Foundation — Verified (except Docker Compose: Unverified)
 
 - FastAPI app factory, pydantic-settings config, structlog JSON logging with redaction,
   centralized error envelope, request-ID + security headers, body-size limit, API-key mode.
@@ -30,7 +30,7 @@ Status legend: **Verified** = implemented, run, and tested on the development ho
   `/ready` through the Vite proxy 200.
 - Docker Compose + Dockerfiles written; **not executed** (Docker unavailable on the dev host).
 
-## Phase 2 â€” Local repository ingestion â€” Verified
+## Phase 2 — Local repository ingestion — Verified
 
 - Hardened Git access (`app/gitops`): argument arrays only, minimal env, no system/global config,
   hooks/fsmonitor/external diff/textconv disabled, `protocol.allow=never`, timeouts, output caps,
