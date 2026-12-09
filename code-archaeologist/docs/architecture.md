@@ -32,6 +32,7 @@ language model to narrate that evidence.
 | 8 | Explanation | `reasoning/engine.py`, `llm/providers.py` | Investigation workflow, rationale detection, classification, optional LLM narration, citation validation |
 | 9 | Web API | `api/` | FastAPI routers, Pydantic schemas, error handling, auth, limits |
 | 10 | Frontend | `frontend/` | React + Tailwind SPA |
+| — | VS Code extension | `vscode-extension/` | Thin client: posts the selection to `/api/investigations`, renders the result in a webview, opens citations in the web UI |
 
 Cross-cutting: `config.py` (pydantic-settings), `logging_setup.py` (structured JSON logs with
 recursive secret redaction), `security/` (path validation, redaction), `middleware.py` (request

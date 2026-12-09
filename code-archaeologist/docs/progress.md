@@ -500,9 +500,45 @@ gate, repository deletion and retention. Data egress for each provider is docume
 **Unverified.** The workflow has not run on GitHub Actions, because nothing has been pushed (by
 instruction).
 
+## Phase 9 — VS Code extension — Verified (in a real VS Code 1.148 extension host)
+
+**Done.** Added `vscode-extension/`, a thin client with no retrieval or reasoning logic:
+- **Command.** "Explain Historical Context" appears in the editor context menu and the Command
+  Palette.
+- **Request.** It matches the open file to a registered repository (longest `local_path` prefix;
+  case-insensitive on Windows), turns the selection into a 1-based line range, and posts to
+  `/api/investigations` with the deterministic narrator.
+- **Result view.** A webview with a strict CSP and a nonce; all text is escaped. Citation links
+  mirror the web UI routes in `frontend/src/lib/sources.ts`.
+- **Link safety.** The extension opens only the configured web UI origin or `https://github.com`.
+- **API key.** Stored in VS Code SecretStorage.
+- **Data sent.** No file content leaves VS Code; only the repo id, path, lines and question are
+  sent.
+
+**Verified.**
+- `npm test`: 14 passed. This includes a live test against the backend on port 8011: the fixture
+  selection `src/export.py:6-15` returns `explicitly_documented`, and every rationale citation is in
+  the evidence set.
+- `npm run test:vscode`, run with `@vscode/test-electron` against the installed VS Code 1.148: 4
+  passed.
+  - The command is contributed to the editor context menu.
+  - `export.py` returns explicitly documented, and the "History: Explicitly documented" webview tab
+    opens.
+  - `cache.py:5` returns Unknown, with no documented rationale and a "History: Unknown" tab.
+  - A file outside every repository returns nothing and shows an error.
+- The first run failed: the command was not listed because the extension had not yet activated.
+  The test now activates the extension first; product code was not changed.
+- The CI workflow has a `vscode-extension` job (`npm ci`, `npm test`). `npm ci` and `npm test`
+  were run locally (13 passed, 1 live test skipped).
+
+**Not automated.** Clicking links inside the webview, because the webview DOM is not reachable
+from the extension host. The URL allowlist and the generated links are unit-tested.
+
 ## Next steps
 
-Remaining phases:
-- Phase 9 (optional): the VS Code extension.
+All phases are implemented. Recommended follow-ups:
+- Run the CI workflow on GitHub, and verify Docker Compose on a host with Docker.
+- Evaluate `fastembed` and Ollama embeddings and LLM narration on real repositories.
+- Add a commit or branch investigation input, an HNSW index and more languages.
 
 Note: port 8000 may be occupied on this host; manual runs used `--port 8011`.

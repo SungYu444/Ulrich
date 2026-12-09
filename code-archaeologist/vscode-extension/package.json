@@ -1,0 +1,75 @@
+{
+  "name": "code-archaeologist-vscode",
+  "displayName": "Developer Knowledge Archaeologist",
+  "description": "Explain the historical context of selected code using a Developer Knowledge Archaeologist backend.",
+  "version": "0.1.0",
+  "publisher": "code-archaeologist",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "codeArchaeologist.explain",
+        "title": "Explain Historical Context",
+        "category": "Code Archaeologist"
+      },
+      {
+        "command": "codeArchaeologist.setApiKey",
+        "title": "Set API Key (shared deployments)",
+        "category": "Code Archaeologist"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "codeArchaeologist.explain",
+          "when": "resourceScheme == file",
+          "group": "navigation@90"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Code Archaeologist",
+      "properties": {
+        "codeArchaeologist.backendUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:8000",
+          "description": "Base URL of the Developer Knowledge Archaeologist API."
+        },
+        "codeArchaeologist.webUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:5173",
+          "description": "Base URL of the web UI. Citations open here in your browser."
+        },
+        "codeArchaeologist.defaultQuestion": {
+          "type": "string",
+          "default": "Why is this code implemented this way?",
+          "description": "Question pre-filled in the input box."
+        },
+        "codeArchaeologist.requestTimeoutSeconds": {
+          "type": "number",
+          "default": 120,
+          "minimum": 5,
+          "description": "Timeout for an investigation request."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "npm run build && node --test out/test/unit/core.test.js out/test/unit/render.test.js",
+    "test:vscode": "npm run build && node out/test/runVscodeTests.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "1.90.0",
+    "@vscode/test-electron": "^3.1.0",
+    "typescript": "^7.0.2"
+  }
+}

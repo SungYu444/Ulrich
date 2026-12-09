@@ -10,3 +10,7 @@ frontend/test-results/
 frontend/playwright-report/
 tests/fixtures/generated/
 eval-results/
+vscode-extension/node_modules/
+vscode-extension/out/
+vscode-extension/.vscode-test/
+vscode-extension/*.vsix

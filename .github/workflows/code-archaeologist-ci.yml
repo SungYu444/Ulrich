@@ -61,6 +61,22 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  vscode-extension:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: code-archaeologist/vscode-extension
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: code-archaeologist/vscode-extension/package-lock.json
+      - run: npm ci
+      - run: npm test   # build + unit tests; extension-host tests need a live backend (see its README)
+
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30

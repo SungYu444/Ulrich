@@ -51,6 +51,9 @@ tied to its sources.
 - **Web UI.** Built with React, TypeScript and Tailwind. Pages: dashboard, repository explorer
   (file tree, symbols, history), code browser with line selection, search, investigation results,
   historical timeline and settings. The UI is keyboard-accessible and responsive.
+- **VS Code extension.** In [`vscode-extension/`](vscode-extension/README.md), a thin client:
+  select code, right-click, choose **Explain Historical Context**, and read the cited result beside
+  the editor. Citations open in the browser.
 - **Security and privacy.**
   - No repository code is ever executed, and Git hooks are disabled.
   - Arguments are always passed as arrays, with timeouts and size limits.
@@ -166,7 +169,8 @@ hash embeddings. For the method and raw output, see [docs/evaluation.md](docs/ev
 
 Indexing `pallets/itsdangerous` (677 commits) took 2.7 s of server time on a cold index; an
 unchanged re-index took 0.83 s. Tests: 104 backend (pytest, real PostgreSQL), 13 frontend
-(Vitest) and 4 end-to-end (Playwright, real backend).
+(Vitest), 4 end-to-end (Playwright, real backend), and for the VS Code extension 14 unit tests (one
+live against the API) plus 4 in a real VS Code extension host.
 
 These numbers come from a small fixture designed for this purpose. They show that the system
 keeps documented and undocumented reasons apart, not that it matches a general benchmark.
@@ -210,7 +214,8 @@ keeps documented and undocumented reasons apart, not that it matches a general b
   Docker). The GitHub Actions workflow has not been run yet either.
 - **Redaction** is pattern-based and best-effort. Raw commit messages are stored unredacted in the
   database; they are redacted on output.
-- **Code browser** has no syntax highlighting. There is no VS Code extension yet.
+- **Code browser** has no syntax highlighting. The VS Code extension is not published to the
+  Marketplace, and its webview link clicks were not automated (the link allowlist is unit-tested).
 - **Quality measurement** has been done only on the fixture repository.
 
 ## Roadmap
@@ -219,10 +224,9 @@ keeps documented and undocumented reasons apart, not that it matches a general b
    larger labelled question set.
 2. Add an HNSW index for vector search on large repositories.
 3. Allow an explicit commit or branch as investigation input.
-4. Build a VS Code extension as a thin client of `POST /api/investigations`.
-5. Add Tree-sitter grammars for Java, Rust, C# and others, through the existing parser interface.
-6. Add syntax highlighting in the code browser.
-7. Verify Docker Compose and CI on a Docker-enabled host.
+4. Add Tree-sitter grammars for Java, Rust, C# and others, through the existing parser interface.
+5. Add syntax highlighting in the code browser.
+6. Verify Docker Compose and CI on a Docker-enabled host.
 
 ## Running the tests
 
@@ -231,4 +235,5 @@ cd backend;  uv run pytest -q                      # uses embedded Postgres, or 
 cd backend;  uv run ruff check app tests ../scripts
 cd frontend; npm run lint; npm run typecheck; npm test
 cd frontend; npx playwright install chromium; npm run e2e   # needs backend on :8000
+cd vscode-extension; npm install; npm test; npm run test:vscode   # see vscode-extension/README.md
 ```
