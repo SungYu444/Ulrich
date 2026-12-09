@@ -103,7 +103,7 @@ def test_undocumented_decision_is_not_fabricated(client, fixture_repo):
     rid = _register(client, path)["id"]
     _index(client, rid)
     res = _investigate(client, rid, "Why is CACHE_TTL_SECONDS set to 37 seconds?", file_path="src/cache.py",
-                       start_line=6, end_line=6)
+                       start_line=5, end_line=5)
     assert res["confidence"]["classification"] == "unknown", res["confidence"]
     assert res["documented_rationale"] == []
     assert shas["undocumented"] in [c["sha"] for c in res["historical_changes"]]
@@ -292,3 +292,17 @@ def test_investigation_api_validation_and_deletion(client, fixture_repo):
     res = _investigate(client, rid, "What does the Go server do?")
     assert client.delete(f"/api/repositories/{rid}").status_code == 204
     assert client.get(f"/api/investigations/{res['id']}").status_code == 404
+
+
+def test_duplicate_claims_are_merged_with_all_citations():
+    from app.reasoning.engine import _merge_duplicate_claims
+
+    merged = _merge_duplicate_claims([
+        {"kind": "inference", "text": "Issue #1 is referenced.", "citations": ["E3", "E5"]},
+        {"kind": "fact", "text": "Issue #1 is referenced.", "citations": ["E3"]},
+        {"kind": "inference", "text": "Issue #1 is referenced.", "citations": ["E3", "E6"]},
+    ])
+    assert merged == [
+        {"kind": "inference", "text": "Issue #1 is referenced.", "citations": ["E3", "E5", "E6"]},
+        {"kind": "fact", "text": "Issue #1 is referenced.", "citations": ["E3"]},
+    ]

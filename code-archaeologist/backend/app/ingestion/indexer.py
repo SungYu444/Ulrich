@@ -131,6 +131,10 @@ def index_repository(repository_id: uuid.UUID, branch: str | None = None, full: 
                 _mark_deleted(s, repo, head, gone)
                 stats["files_deleted"] += 1
             to_process = set(tree)
+        if stats["mode"] != "full":
+            stale = _stale_paths(s, repo, tree)
+            stats["files_reconciled"] = len(stale - to_process)
+            to_process |= stale
 
     _process_files(repo, git, head, tree, sorted(to_process), stats, progress)
 
@@ -206,6 +210,29 @@ def _rename(s: Session, repository_id: uuid.UUID, old: str, new: str) -> None:
     s.execute(delete(File).where(File.repository_id == repository_id, File.path == new, File.id != src.id))
     src.path = new
     src.language = detect_language(new)
+
+
+def _stale_paths(s: Session, repo: Repository, tree: dict[str, TreeEntry]) -> set[str]:
+    """Snapshot files whose stored state no longer matches what a fresh index would produce.
+
+    Git diffs only reveal content changes. This also catches files that were stored before a
+    processor (parser, document chunker) existed, files never recorded, and files whose
+    exclusion status changed because exclusion patterns were edited.
+    """
+    path_filter = PathFilter(get_settings().exclude_pattern_list + list(repo.exclude_patterns or []))
+    processors = get_processors()
+    rows = {f.path: f for f in s.scalars(select(File).where(
+        File.repository_id == repo.id, File.is_deleted.is_(False)))}
+    stale: set[str] = set()
+    for path in tree:
+        f = rows.get(path)
+        if f is None:
+            stale.add(path)
+        elif (f.parse_status == "excluded") != path_filter.excluded(path):
+            stale.add(path)
+        elif f.parse_status in ("stored", "pending") and any(p.applies(f) for p in processors):
+            stale.add(path)
+    return stale
 
 
 def _decode(data: bytes) -> str | None:

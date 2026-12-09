@@ -297,10 +297,81 @@ unreachable), so only the mock-transport contract tests cover it.
   indexed snapshot.
 - Search's `target.history` returns raw commit messages without redaction. To be fixed in Phase 11.
 
+## Phase 8 — Frontend — Verified
+
+**Implemented**: React 19, Vite, TypeScript, Tailwind 4, TanStack Query and React Router.
+- **Dashboard**: repositories, live indexing progress, recent investigations, failed jobs, and a
+  register-and-index form.
+- **Repository explorer**: accessible file tree, code view with line and range selection, symbol
+  navigation, selection history, related files, and an investigation form.
+- **Commits**: paged commit list, and commit detail with PRs and issues marked explicit or inferred.
+- **PR and issue discussion pages**: untrusted text is rendered as plain text.
+- **Historical timeline**: by symbol or line range.
+- **Search**: shows provenance and signals.
+- **Investigations**: new, list, and result.
+- **Settings**: shows what data leaves the machine, retention, limits, and an API key held in session
+  storage.
+- **Repository settings**: exclusions, cloud-LLM opt-in, GitHub sync, and deletion confirmed by
+  typing the repository name.
+
+Investigation results:
+- The confidence banner comes first, followed by an always-visible "What remains unknown" box.
+- Claims are grouped into "Why" (documented, then inference, then unknown) and "What the history
+  shows" (facts, collapsible).
+- Citation chips sit beside every claim and open the cited code line, commit, PR, issue, or
+  document section.
+- Hovering a chip highlights its evidence card. An unknown ID would render visibly as `[E?]`.
+- Prompt-injection-flagged evidence is labelled.
+
+New backend endpoint `GET /api/system` reports provider and egress facts, and never returns secrets
+or URLs.
+
+**Bugs found and fixed during verification**
+- *Stale files on unchanged re-index.* The fixture repository, indexed before Phases 3 and 5
+  existed, kept 0 symbols and 0 doc chunks forever, because a run with no new commits processed no
+  files. Edited exclusion patterns were also ignored until a full re-index. The indexer now
+  reconciles three kinds of file: stored-but-unprocessed files, files missing from the database, and
+  files whose exclusion state changed. The new stat is `files_reconciled`. After the fix the real
+  fixture repository went from 0/0 to 27 symbols and 12 doc chunks; a second run reconciles 0 files.
+- *Duplicate claims.* An issue reached through two commits produced two identical claims. Claims
+  with the same kind and text are now merged with the union of their citations.
+- *Code excerpt line numbers* started at 1 instead of the excerpt's real start line.
+- The undocumented-decision test targeted blank line 6 of `src/cache.py`; it now targets line 5,
+  where `CACHE_TTL_SECONDS = 37` is, and still classifies as `unknown`.
+
+**Tests executed (all passing)**
+- Vitest, 13 tests:
+  - result view: unknowns, citation hrefs, an unknown ID shown visibly, the injection flag,
+    why-before-facts with collapsing, no HTML interpretation;
+  - `sourceLink` mapping;
+  - SystemStatus.
+- Playwright, 4 tests against the real backend and the fixture repo (`frontend/e2e/investigation.spec.ts`):
+  - the dashboard lists the repository;
+  - documented decision: tree, then file, then symbol, then ask; the result is "Explicitly
+    documented", cites the commit-message rationale, and clicking a Documentation citation opens
+    the ADR section;
+  - undocumented decision: the result is "Unknown", with "explicitly states why" listed under
+    unknowns;
+  - search returns ADR 0002 without an LLM.
+- Backend:
+  - `test_system.py`: 2 tests (no secret, URL, or DSN in the response);
+  - the reconcile test in `test_symbols.py`;
+  - the claim-merge unit test;
+  - `test_ingestion`, `test_symbols`, `test_documents` and `test_investigations` rerun: 28 and 12
+    passed.
+- `npm run build`, `oxlint` and `ruff`: clean.
+- Smoke run of every page through Playwright: no console errors and no error alerts.
+
+**Screenshots**: real captures in `docs/screenshots/`, produced by `frontend/e2e/screenshots.mjs`.
+
+**Known limitations**
+- `related_sources` is not listed separately, because every evidence item is shown in the evidence
+  panel.
+- The code view has no syntax highlighting.
+- The file tree is not virtualised; 50k files are capped server-side by `MAX_REPO_FILES`.
 ## Next steps
 
 Remaining phases:
-- Phase 8: frontend.
 - Phases 10–12: evaluation, security hardening, documentation and CI.
 
 Note: port 8000 may be occupied on this host; manual runs used `--port 8011`.

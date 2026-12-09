@@ -620,7 +620,19 @@ def _deterministic_explanation(target: dict, code_ev: _Evidence | None, sym: Sym
                                "connection is not established.", "citations": p["citations"]})
         claims.append({"kind": "unknown", "text": "The reason for this implementation is not documented in the "
                        "retrieved evidence; no explanation is offered beyond the facts above.", "citations": []})
-    return claims
+    return _merge_duplicate_claims(claims)
+
+
+def _merge_duplicate_claims(claims: list[dict]) -> list[dict]:
+    """One claim per (kind, text); e.g. an issue reached via several commits is stated once with all citations."""
+    merged: dict[tuple[str, str], dict] = {}
+    for c in claims:
+        key = (c["kind"], c["text"])
+        if key in merged:
+            merged[key]["citations"] = list(dict.fromkeys(merged[key]["citations"] + c["citations"]))
+        else:
+            merged[key] = {**c, "citations": list(c["citations"])}
+    return list(merged.values())
 
 
 def _date(d: Any) -> str:

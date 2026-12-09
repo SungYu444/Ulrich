@@ -132,3 +132,36 @@ def test_incremental_reparse_and_exclusion(client, fixture_repo):
     assert r.status_code == 200, r.text
     _index(client, repo["id"], full=True)
     assert _symbols(client, repo["id"], path="web/client.ts") == []
+
+
+def test_unchanged_reindex_reconciles_stale_files(client, fixture_repo):
+    """Files stored before a processor existed, or affected by edited exclusions, are fixed without new commits."""
+    import uuid
+
+    from sqlalchemy import delete, update
+
+    from app.db.models import DocChunk, File, Symbol
+    from app.db.session import session_scope
+
+    path, _ = fixture_repo
+    repo = _register(client, path)
+    _index(client, repo["id"])
+    rid = uuid.UUID(repo["id"])
+    # Simulate an index produced by a version without the parser and document chunker.
+    with session_scope() as s:
+        s.execute(delete(Symbol).where(Symbol.repository_id == rid))
+        s.execute(delete(DocChunk).where(DocChunk.repository_id == rid))
+        s.execute(update(File).where(File.repository_id == rid).values(parse_status="stored"))
+    r = client.patch(f"/api/repositories/{repo['id']}", json={"exclude_patterns": ["web/**"]})
+    assert r.status_code == 200, r.text
+
+    job = _index(client, repo["id"])
+    assert job["stats"]["mode"] == "unchanged"
+    assert job["stats"]["files_reconciled"] > 0
+    assert _one(client, repo["id"], "check_permission")["path"] == "src/authz.py"
+    assert _symbols(client, repo["id"], path="web/client.ts") == []
+    assert client.get(f"/api/repositories/{repo['id']}").json()["counts"]["doc_chunks"] > 0
+
+    # Once reconciled, another run has nothing to do.
+    again = _index(client, repo["id"])
+    assert again["stats"]["files_reconciled"] == 0 and again["stats"]["files_processed"] == 0

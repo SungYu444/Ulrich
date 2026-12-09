@@ -2,9 +2,10 @@
 
 from fastapi import APIRouter
 
-from app.api import documents, github, investigations, repositories, search, symbols
+from app.api import documents, github, investigations, repositories, search, symbols, system
 
 router = APIRouter()
+router.include_router(system.router)
 router.include_router(repositories.router)
 router.include_router(repositories.jobs_router)
 router.include_router(symbols.router)

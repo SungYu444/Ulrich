@@ -1,0 +1,179 @@
+import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { api } from '../api/client'
+import type { Repository } from '../api/types'
+import { RepoShell } from '../components/RepoShell'
+import { Badge, Card, EmptyState, ErrorState, Spinner } from '../components/ui'
+import { formatDate, shortSha } from '../lib/format'
+import { codeHref } from '../lib/sources'
+
+const PAGE = 50
+
+function Commits({ repo }: { repo: Repository }) {
+  const [sp, setSp] = useSearchParams()
+  const path = sp.get('path') ?? ''
+  const page = Math.max(0, Number(sp.get('page')) || 0)
+  const [draft, setDraft] = useState(path)
+  const q = useQuery({
+    queryKey: ['commits', repo.id, path, page],
+    queryFn: () => api.commits(repo.id, { path: path || undefined, limit: PAGE, offset: page * PAGE }),
+  })
+  const go = (patch: Record<string, string>) => setSp({ ...Object.fromEntries(sp), ...patch })
+  return (
+    <Card title="Commit history">
+      <form
+        className="mb-4 flex flex-wrap items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          go({ path: draft.trim(), page: '0' })
+        }}
+      >
+        <div className="min-w-64 flex-1">
+          <label htmlFor="commit-path" className="label">Filter by file path (follows renames)</label>
+          <input id="commit-path" className="input font-mono" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="src/module/file.py" />
+        </div>
+        <button type="submit" className="btn-secondary">Filter</button>
+      </form>
+      {q.isLoading && <Spinner />}
+      {q.isError && <ErrorState error={q.error} onRetry={() => void q.refetch()} />}
+      {q.data && q.data.length === 0 && <EmptyState title="No commits found" />}
+      {q.data && q.data.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs uppercase text-slate-500">
+              <tr>
+                <th scope="col" className="py-2 pr-3">Commit</th>
+                <th scope="col" className="py-2 pr-3">Message</th>
+                <th scope="col" className="py-2 pr-3">Author</th>
+                <th scope="col" className="py-2 pr-3">Date</th>
+                <th scope="col" className="py-2">Change</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {q.data.map((c) => (
+                <tr key={c.sha}>
+                  <td className="py-1.5 pr-3">
+                    <Link className="link font-mono" to={`/repositories/${repo.id}/commits/${c.sha}`}>{shortSha(c.sha)}</Link>
+                  </td>
+                  <td className="max-w-xl py-1.5 pr-3">
+                    <span className="line-clamp-1" title={c.summary}>{c.summary}</span>
+                  </td>
+                  <td className="py-1.5 pr-3 text-slate-600">{c.author_name}</td>
+                  <td className="py-1.5 pr-3 whitespace-nowrap text-slate-600">{formatDate(c.committed_at)}</td>
+                  <td className="py-1.5">
+                    <span className="flex gap-1">
+                      {c.is_merge && <Badge tone="violet">merge</Badge>}
+                      {c.change_type && <Badge>{c.change_type}</Badge>}
+                      {c.path && c.path !== path && <span className="font-mono text-xs text-slate-500">{c.path}</span>}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="mt-4 flex gap-2">
+        <button type="button" className="btn-secondary" disabled={page === 0} onClick={() => go({ page: String(page - 1) })}>Newer</button>
+        <button type="button" className="btn-secondary" disabled={!q.data || q.data.length < PAGE} onClick={() => go({ page: String(page + 1) })}>Older</button>
+      </div>
+    </Card>
+  )
+}
+
+export function CommitsPage() {
+  const { id = '' } = useParams()
+  return <RepoShell id={id}>{(repo) => <Commits repo={repo} />}</RepoShell>
+}
+
+function CommitDetailView({ repo, sha }: { repo: Repository; sha: string }) {
+  const q = useQuery({ queryKey: ['commit', repo.id, sha], queryFn: () => api.commit(repo.id, sha) })
+  if (q.isLoading) return <Spinner />
+  if (q.isError) return <ErrorState error={q.error} title="Commit not found" />
+  const c = q.data!
+  const ghUrl = repo.github_owner ? `https://github.com/${repo.github_owner}/${repo.github_repo}/commit/${c.sha}` : null
+  return (
+    <div className="grid gap-4 lg:grid-cols-3">
+      <div className="space-y-4 lg:col-span-2">
+        <Card
+          title={<span className="font-mono">{c.sha}</span>}
+          actions={ghUrl && <a className="link text-xs" href={ghUrl} target="_blank" rel="noreferrer noopener">View on GitHub ↗</a>}
+        >
+          <dl className="mb-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+            <dt className="text-slate-500">Author</dt>
+            <dd>{c.author_name ?? '—'}</dd>
+            <dt className="text-slate-500">Committed</dt>
+            <dd>{formatDate(c.committed_at)}</dd>
+            <dt className="text-slate-500">Parents</dt>
+            <dd className="flex flex-wrap gap-2">
+              {c.parents.length === 0 && <span>root commit</span>}
+              {c.parents.map((p) => (
+                <Link key={p} className="link font-mono" to={`/repositories/${repo.id}/commits/${p}`}>{shortSha(p)}</Link>
+              ))}
+              {c.is_merge && <Badge tone="violet">merge commit</Badge>}
+            </dd>
+          </dl>
+          <pre className="whitespace-pre-wrap break-words rounded bg-slate-50 p-3 font-mono text-sm text-slate-800">{c.message ?? c.summary}</pre>
+        </Card>
+        <Card title={`Files changed (${c.files.length})`}>
+          {c.is_merge && <p className="mb-2 text-xs text-slate-500">For merge commits, changes are listed relative to the first parent.</p>}
+          {c.files.length === 0 ? <p className="text-sm text-slate-500">No file changes recorded.</p> : (
+            <ul className="space-y-1 text-sm">
+              {c.files.map((f) => (
+                <li key={`${f.old_path ?? ''}${f.path}`} className="flex flex-wrap items-center gap-2">
+                  <Badge tone={f.change_type === 'D' ? 'red' : f.change_type === 'A' ? 'green' : f.change_type === 'R' ? 'violet' : 'slate'}>{f.change_type}</Badge>
+                  {f.change_type === 'D' ? <span className="font-mono text-xs">{f.path}</span> : (
+                    <Link className="link font-mono text-xs" to={codeHref(repo.id, f.path)}>{f.path}</Link>
+                  )}
+                  {f.old_path && <span className="font-mono text-xs text-slate-500">← {f.old_path}</span>}
+                  {f.additions !== null && (
+                    <span className="text-xs">
+                      <span className="text-emerald-700">+{f.additions}</span> <span className="text-red-700">−{f.deletions}</span>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+      <div className="space-y-4">
+        <Card title="Pull requests">
+          {c.pull_requests === null && <p className="text-sm text-slate-500">GitHub is not configured or synced for this repository.</p>}
+          {c.pull_requests?.length === 0 && <p className="text-sm text-slate-500">No pull request is associated with this commit.</p>}
+          <ul className="space-y-2 text-sm">
+            {c.pull_requests?.map((p) => (
+              <li key={p.number}>
+                <Link className="link" to={`/repositories/${repo.id}/pulls/${p.number}`}>#{p.number} {p.title}</Link>
+                <div className="mt-0.5 flex gap-1">
+                  <Badge tone={p.explicit ? 'green' : 'amber'}>{p.explicit ? 'explicit link' : 'inferred link'}</Badge>
+                  <span className="text-xs text-slate-500">{p.sources.join(', ')}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+        <Card title="Issues">
+          {c.issues === null && <p className="text-sm text-slate-500">GitHub is not configured or synced for this repository.</p>}
+          {c.issues?.length === 0 && <p className="text-sm text-slate-500">No issue is linked to this commit.</p>}
+          <ul className="space-y-2 text-sm">
+            {c.issues?.map((i) => (
+              <li key={i.number}>
+                <Link className="link" to={`/repositories/${repo.id}/issues/${i.number}`}>#{i.number} {i.title}</Link>
+                <div className="mt-0.5 flex gap-1">
+                  <Badge tone={i.explicit ? 'green' : 'amber'}>{i.relation}</Badge>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </div>
+    </div>
+  )
+}
+
+export function CommitPage() {
+  const { id = '', sha = '' } = useParams()
+  return <RepoShell id={id}>{(repo) => <CommitDetailView repo={repo} sha={sha} />}</RepoShell>
+}
