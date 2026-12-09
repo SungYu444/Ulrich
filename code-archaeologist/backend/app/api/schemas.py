@@ -120,6 +120,7 @@ class CommitOut(BaseModel):
     change_type: str | None = None
     path: str | None = None
     pull_requests: list[dict[str, Any]] | None = None
+    issues: list[dict[str, Any]] | None = None
 
 
 class FileOut(BaseModel):

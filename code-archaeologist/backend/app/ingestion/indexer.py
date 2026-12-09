@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db.models import Commit, CommitFile, File, FileContent, IndexState, Repository
 from app.db.session import session_scope
+from app.github.linking import has_github_data, rebuild_links
 from app.gitops.history import CommitRecord, GitRepository, TreeEntry
 from app.gitops.runner import GitError, GitRunner
 from app.ingestion.history_queries import lineage_root
@@ -137,6 +138,11 @@ def index_repository(repository_id: uuid.UUID, branch: str | None = None, full: 
     for proc in get_processors():
         with session_scope() as s:
             stats[f"{proc.name}_finalize"] = proc.finalize(s, pctx)
+
+    # Newly indexed commits may reference already-synced PRs/issues; links are derived deterministically.
+    with session_scope() as s:
+        if has_github_data(s, repository_id):
+            stats["github_links"] = rebuild_links(s, repository_id)
 
     with session_scope() as s:
         stmt = pg_insert(IndexState).values(repository_id=repository_id, branch=branch, last_commit_sha=head)

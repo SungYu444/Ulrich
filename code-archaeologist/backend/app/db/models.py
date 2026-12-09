@@ -216,5 +216,129 @@ class FileImport(Base):
     resolved_path: Mapped[str | None] = mapped_column(Text)
 
 
+def _repo_fk() -> Mapped[uuid.UUID]:
+    return mapped_column(UUID(as_uuid=True), ForeignKey("repositories.id", ondelete="CASCADE"), nullable=False)
+
+
+class PullRequest(Base):
+    __tablename__ = "pull_requests"
+    __table_args__ = (
+        UniqueConstraint("repository_id", "number", name="uq_pull_requests_repo_number"),
+        Index("ix_pull_requests_repo_merge_sha", "repository_id", "merge_commit_sha"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    repository_id: Mapped[uuid.UUID] = _repo_fk()
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    body: Mapped[str | None] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    merged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    merge_commit_sha: Mapped[str | None] = mapped_column(String(64))
+    head_sha: Mapped[str | None] = mapped_column(String(64))
+    base_ref: Mapped[str | None] = mapped_column(String(255))
+    author_login: Mapped[str | None] = mapped_column(String(100))
+    labels: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
+    html_url: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    details_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Issue(Base):
+    __tablename__ = "issues"
+    __table_args__ = (UniqueConstraint("repository_id", "number", name="uq_issues_repo_number"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    repository_id: Mapped[uuid.UUID] = _repo_fk()
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    body: Mapped[str | None] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    state_reason: Mapped[str | None] = mapped_column(String(32))
+    author_login: Mapped[str | None] = mapped_column(String(100))
+    labels: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
+    html_url: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class GhComment(Base):
+    """Issue/PR conversation comments, PR review comments (on diffs), and PR review summaries."""
+
+    __tablename__ = "gh_comments"
+    __table_args__ = (
+        UniqueConstraint("repository_id", "kind", "github_id", name="uq_gh_comments_repo_kind_id"),
+        Index("ix_gh_comments_parent", "repository_id", "parent_number"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    repository_id: Mapped[uuid.UUID] = _repo_fk()
+    github_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)  # issue_comment | review_comment | review
+    parent_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    author_login: Mapped[str | None] = mapped_column(String(100))
+    path: Mapped[str | None] = mapped_column(Text)
+    line: Mapped[int | None] = mapped_column(Integer)
+    commit_sha: Mapped[str | None] = mapped_column(String(64))
+    review_state: Mapped[str | None] = mapped_column(String(32))
+    html_url: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PrCommit(Base):
+    """Commit ↔ PR association. ``explicit`` is true only when GitHub itself reports the association
+    (``pr_commits_api``, ``merge_commit``); ``commit_message_ref`` / ``merge_message`` are inferred."""
+
+    __tablename__ = "pr_commits"
+    __table_args__ = (Index("ix_pr_commits_repo_sha", "repository_id", "sha"),)
+
+    repository_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("repositories.id", ondelete="CASCADE"), primary_key=True)
+    pr_number: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sha: Mapped[str] = mapped_column(String(64), primary_key=True)
+    source: Mapped[str] = mapped_column(String(32), primary_key=True)
+    explicit: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+
+class IssueLink(Base):
+    """PR/commit → issue reference. Closing keywords (GitHub-recognised) are ``explicit``;
+    bare ``#N`` mentions are recorded as inferred references."""
+
+    __tablename__ = "issue_links"
+    __table_args__ = (Index("ix_issue_links_repo_issue", "repository_id", "issue_number"),)
+
+    repository_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("repositories.id", ondelete="CASCADE"), primary_key=True)
+    source_type: Mapped[str] = mapped_column(String(16), primary_key=True)  # pull_request | commit
+    source_ref: Mapped[str] = mapped_column(String(64), primary_key=True)  # PR number or commit sha
+    issue_number: Mapped[int] = mapped_column(Integer, primary_key=True)
+    relation: Mapped[str] = mapped_column(String(16), nullable=False)  # closes | references
+    origin: Mapped[str] = mapped_column(String(32), nullable=False)  # pr_body | pr_title | commit_message
+    explicit: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+
+class GithubSyncState(Base):
+    __tablename__ = "github_sync_states"
+
+    repository_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("repositories.id", ondelete="CASCADE"), primary_key=True)
+    pulls_synced_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    issues_synced_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    comments_synced_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_comments_synced_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    rate_limit_remaining: Mapped[int | None] = mapped_column(Integer)
+    rate_limit_reset_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    stats: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
+
+
 __all__ = ["Base", "Repository", "Job", "IndexState", "Commit", "CommitFile", "FileContent", "File",
-           "Symbol", "FileImport"]
+           "Symbol", "FileImport", "PullRequest", "Issue", "GhComment", "PrCommit", "IssueLink",
+           "GithubSyncState"]

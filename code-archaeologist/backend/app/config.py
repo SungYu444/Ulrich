@@ -63,6 +63,11 @@ class Settings(BaseSettings):
     github_token: SecretStr | None = None
     github_api_url: str = "https://api.github.com"
     github_max_pages: int = Field(default=50, ge=1)
+    github_timeout_seconds: float = 30.0
+    # Wait at most this long for a primary/secondary rate-limit reset before failing the sync.
+    github_max_rate_wait_seconds: int = Field(default=90, ge=0)
+    # Per sync, how many updated PRs get per-PR detail calls (commits, reviews).
+    github_max_pr_details: int = Field(default=500, ge=0)
 
     # Retention
     investigation_retention_days: int = 90

@@ -212,16 +212,29 @@ def get_commit(repository_id: uuid.UUID, sha: str, db: Session = Depends(get_db)
     prs: list[dict] = []
     if _has_table(db, "pr_commits"):
         prs = [dict(r) for r in db.execute(text(
-            "SELECT p.number, p.title, p.html_url, p.state, pc.source FROM pr_commits pc "
+            "SELECT p.number, p.title, p.html_url, p.state, bool_or(pc.explicit) AS explicit, "
+            "array_agg(DISTINCT pc.source) AS sources FROM pr_commits pc "
             "JOIN pull_requests p ON p.repository_id = pc.repository_id AND p.number = pc.pr_number "
-            "WHERE pc.repository_id = :r AND pc.sha = :sha ORDER BY p.number"),
+            "WHERE pc.repository_id = :r AND pc.sha = :sha "
+            "GROUP BY p.number, p.title, p.html_url, p.state ORDER BY p.number"),
             {"r": repo.id, "sha": c.sha}).mappings()]
+        for pr in prs:
+            pr["title"] = redact(pr["title"])
+    issues: list[dict] = []
+    if _has_table(db, "issue_links"):
+        issues = [dict(r) for r in db.execute(text(
+            "SELECT l.issue_number AS number, l.relation, l.explicit, i.title, i.state, i.html_url "
+            "FROM issue_links l JOIN issues i ON i.repository_id = l.repository_id AND i.number = l.issue_number "
+            "WHERE l.repository_id = :r AND l.source_type = 'commit' AND l.source_ref = :sha ORDER BY l.issue_number"),
+            {"r": repo.id, "sha": c.sha}).mappings()]
+        for issue in issues:
+            issue["title"] = redact(issue["title"])
     return CommitOut(sha=c.sha, parents=c.parents, is_merge=c.is_merge, author_name=c.author_name,
                      authored_at=c.authored_at, committed_at=c.committed_at, summary=redact(c.summary),
                      message=redact(c.message), files_changed=c.files_changed,
                      files=[CommitFileOut(path=f.path, old_path=f.old_path, change_type=f.change_type,
                                           similarity=f.similarity, additions=f.additions, deletions=f.deletions)
-                            for f in files], pull_requests=prs)
+                            for f in files], pull_requests=prs, issues=issues)
 
 
 @router.get("/{repository_id}/files", response_model=list[FileOut])

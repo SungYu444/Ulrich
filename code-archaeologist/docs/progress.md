@@ -97,11 +97,50 @@ Status legend: **Verified** = implemented, run, and tested on the development ho
   dynamic imports and path aliases (tsconfig `paths`) are not resolved; symbol history relies on
   the snapshot line range (`git log -L`), so heavily moved code may fall back to file-level history.
 
+## Phase 4 — GitHub integration (read-only) — Verified (mocked tests + live sync)
+
+- `app/github/client.py`: GET-only `httpx` client; `Link`-header pagination bounded by
+  `GITHUB_MAX_PAGES`; primary rate limits (`x-ratelimit-remaining: 0` → wait until
+  `x-ratelimit-reset` if ≤ `GITHUB_MAX_RATE_WAIT_SECONDS`, else `RateLimitError`), secondary rate
+  limits (`Retry-After`, or 60 s), 5xx/transport retries with backoff; redirects not followed;
+  pagination URLs outside the configured API origin are refused (token can't leak to other hosts);
+  token never logged or included in errors. Optional: local-only use needs no token.
+- `app/github/sync.py`: `github_sync` job (DB-backed queue). Incremental watermarks per stream
+  (`pulls_synced_until` — pulls have no `since`, so sorted by `updated` desc with early stop;
+  `issues`/`issue comments`/`review comments` use `since`, watermark advanced per batch so an
+  interrupted sync resumes). Per-PR details (`/pulls/{n}/commits`, `/pulls/{n}/reviews`) only for
+  PRs updated after their last detail sync, capped by `GITHUB_MAX_PR_DETAILS` (remainder deferred
+  to the next sync). Errors and rate-limit state recorded in `github_sync_states`.
+- `app/github/linking.py`: deterministic links, rebuilt after each sync and after indexing.
+  `pr_commits.explicit` = GitHub-reported (`pr_commits_api`, `merge_commit`); inferred =
+  `merge_message`, `commit_message_ref`. `issue_links`: closing keywords → `closes` (explicit);
+  bare `#N` → `references` (inferred); cross-repo refs ignored; numbers that aren't known
+  PRs/issues ignored. Not every commit gets a PR, not every PR an issue.
+- Migration 0004 (`pull_requests`, `issues`, `gh_comments`, `pr_commits`, `issue_links`,
+  `github_sync_states`).
+- API: `POST /api/repositories/{id}/github/sync`, `GET .../github/status` (reports only whether a
+  token is configured), `GET .../pulls`, `.../pulls/{n}`, `.../issues`, `.../issues/{n}`; commit
+  detail now includes `pull_requests` (with `explicit`/`sources`) and `issues`.
+- Tests: `tests/test_github.py` (16) — pagination, max pages, foreign-origin Link refusal, no
+  redirects, primary/secondary rate limits, retries, token never in errors, watermark early stop,
+  reference parsing; sync job against an in-process fake of the documented REST endpoints:
+  explicit vs inferred PR links, closing links, PR-as-issue exclusion, comments/reviews, commit
+  without PR, PR without issue, incremental sync (`since`, no redundant detail calls),
+  rate-limit failure recorded, indexing after sync links new commits. Full suite **68 passed**;
+  ruff clean.
+- **Live verification** (real GitHub API, read-only, token from `gh auth token` via env var):
+  `pallets/itsdangerous` first sync 155 s, 316 requests: 312 PRs, 127 issues, 496 issue comments,
+  51 review comments, 452 PR↔commit links, 77 issue links, 162 PR details deferred (cap 150).
+  Second (incremental) sync 135 s: 1 PR / 1 issue revisited, 150 deferred details processed.
+  Commit `2f69e84` "support FIPS builds without SHA-1 (#378)" → PR #378 (`merge_commit`,
+  explicit; `commit_message_ref`, inferred); PR #378 `closes` #375 (explicit). No token in any
+  API output.
+- Known limitations: closing references created via the GitHub UI (not in text) and timeline
+  cross-references are not fetched (would need GraphQL/timeline API); first sync of very large
+  repositories is bounded by `GITHUB_MAX_PAGES` for pulls (newest first); PR commit lists are
+  capped at 250 by GitHub; GitHub Enterprise URLs are supported via `GITHUB_API_URL` but untested.
 ## Next steps
 
-- Phase 4: read-only GitHub client (`app/github/`), tables `pull_requests`, `issues`,
-  `gh_comments`, `pr_commits` (explicit vs inferred source), `pr_issue_links`,
-  `github_sync_states`; `github_sync` job handler; pagination/rate-limit tests with respx.
-- Phase 5: docs chunking processor; Phase 6: evidence index + hybrid search (re-add evidence
-  refresh in `indexer.py` after finalize); Phase 7: investigations; Phase 8: frontend.
+- Phase 5: docs chunking processor (DocumentProcessor in `get_processors`); Phase 6: evidence index + hybrid
+  search (re-add evidence refresh in `indexer.py` after finalize); Phase 7: investigations; Phase 8: frontend.
 - Note: port 8000 may be occupied on this host; manual runs used `--port 8011`.
