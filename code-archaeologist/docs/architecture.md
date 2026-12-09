@@ -22,19 +22,21 @@ language model to narrate that evidence.
 
 | # | Component | Module | Responsibility |
 |---|---|---|---|
-| 1 | Repository ingestion | `ingestion/` | Register repos (path allowlist), job orchestration, full and incremental indexing |
-| 2 | Source parsing | `parsing/` | Tree-sitter parsers per language behind a `LanguageParser` protocol; symbols, imports |
-| 3 | Git history | `gitops/` | Safe Git wrapper, log/name-status/numstat parsing, ls-tree, cat-file, blame, `log -L` |
+| 1 | Repository ingestion | `ingestion/`, `jobs.py`, `worker.py` | Register repos (path allowlist), durable job queue, full and incremental indexing |
+| 2 | Source parsing | `parsing/` | Tree-sitter extraction per language (Python, TypeScript/TSX, JavaScript, Go); symbols, imports |
+| 3 | Git history | `gitops/`, `ingestion/history_queries.py` | Safe Git wrapper, log/name-status/numstat parsing, ls-tree, cat-file, blame, `log -L` |
 | 4 | GitHub metadata | `github/` | Read-only REST client (pagination, rate limits), incremental sync, link extraction |
 | 5 | Documents | `documents/` | Structure-aware chunking of Markdown/ADR/text with provenance |
-| 6 | Search & retrieval | `retrieval/` | Evidence index, candidate generators, RRF fusion, reranking |
-| 7 | Evidence relationships | `retrieval/graph.py` | File/symbol → commits → PRs → issues expansion with link types |
-| 8 | Explanation | `reasoning/` | Investigation workflow, rationale detection, classification, LLM narration, citation validation |
+| 6 | Search & retrieval | `retrieval/` | Evidence index (`evidence.py`), embedding providers (`embeddings.py`), candidate generators, RRF fusion, reranking (`search.py`) |
+| 7 | Evidence relationships | `analysis/relationships.py`, `retrieval/search.py` | Symbol lookup, symbol history candidates, related files; file/symbol → commits → PRs → issues expansion with link classes |
+| 8 | Explanation | `reasoning/engine.py`, `llm/providers.py` | Investigation workflow, rationale detection, classification, optional LLM narration, citation validation |
 | 9 | Web API | `api/` | FastAPI routers, Pydantic schemas, error handling, auth, limits |
 | 10 | Frontend | `frontend/` | React + Tailwind SPA |
 
-Cross-cutting: `config.py` (pydantic-settings), `logging.py` (structured JSON logs with secret
-redaction), `security/` (path validation, redaction), `db/` (SQLAlchemy models, sessions).
+Cross-cutting: `config.py` (pydantic-settings), `logging_setup.py` (structured JSON logs with
+recursive secret redaction), `security/` (path validation, redaction), `middleware.py` (request
+IDs, body size limit, API key), `maintenance.py` (retention, content GC), `db/` (SQLAlchemy models,
+sessions) and `RedactingJSONResponse` in `main.py` (every API payload passes redaction).
 
 The ingestion pipeline depends only on the embedding provider interface (optional) and never on
 the LLM provider. Embeddings can be (re)computed independently of ingestion.
@@ -62,11 +64,13 @@ the LLM provider. Embeddings can be (re)computed independently of ingestion.
 
 ## Key flows
 
-**Indexing** (`POST /api/repositories/{id}/index` → job): resolve branch head → if a previous
-indexed commit exists and is an ancestor, list `old..new` commits and changed paths only;
-otherwise full scan → insert commits and per-commit changes → apply renames to lineages → mark
-deletions → read changed blobs with `git cat-file --batch` (size limits, binary detection) →
-parse code / chunk docs → update evidence index and embeddings → store new index state.
+**Indexing** (`POST /api/repositories/{id}/index` → job): resolve the branch head. If a
+previously indexed commit still exists, list new commits with `git log <head> ^<indexed heads>`
+and changed paths with `git diff-tree -M <previous snapshot> <head>`; otherwise do a full scan.
+Then insert commits and per-commit changes (idempotent), apply renames to lineages, mark
+deletions, and read changed blobs with `git cat-file --batch` (size limits, binary detection).
+Next, parse code and chunk docs, update the evidence index and embeddings, and store the new
+index state.
 
 **Search** (`POST /api/search`): candidate generators (FTS, keyword, vector, graph) → weighted
 RRF → rerank → items with provenance and per-source ranks.

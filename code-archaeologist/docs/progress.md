@@ -471,10 +471,38 @@ gate, repository deletion and retention. Data egress for each provider is docume
 - Raw commit messages are stored unredacted in the database; only the API, log and LLM
   boundaries are redacted.
 
+## Phase 12 — Documentation — Verified (CI workflow: not yet run on GitHub)
+
+**Done.**
+- `README.md`: problem statement, features, real screenshots, architecture, quick start, example
+  queries, measured results, ADR table, limitations and roadmap.
+- New docs: `docs/setup.md`, `docs/api.md`, `docs/rag-design.md` and `docs/troubleshooting.md`.
+- Updated `docs/architecture.md`: the module table and the incremental-indexing flow now match the
+  code.
+- Updated ADR 0004 with the untargeted-search rule.
+- Added `.github/workflows/code-archaeologist-ci.yml` at the repository root, with three jobs:
+  - backend: pgvector service, `uv sync --locked`, ruff, pytest;
+  - frontend: lint, typecheck, Vitest, build;
+  - e2e: fixture, backend, Vite, Playwright.
+
+**Verified.**
+- The example outputs in the README and `api.md` come from the live API (port 8011), on the fixture
+  repository and itsdangerous.
+- `/ready` field names, error codes, error messages, parse statuses and the
+  `MAX_REPO_FILES`/`MAX_REPO_BYTES` behaviour were checked against the code. These limits apply to
+  the whole snapshot, before exclusions.
+- The documented linking rules were checked against `app/github/linking.py`. Bare `#N` mentions
+  are *inferred*.
+- The workflow YAML parses.
+- The CI commands were run locally: `uv sync --locked`, `test_foundation.py` (8 passed),
+  `npm run typecheck` and `npm run lint` (clean).
+
+**Unverified.** The workflow has not run on GitHub Actions, because nothing has been pushed (by
+instruction).
+
 ## Next steps
 
 Remaining phases:
-- Phase 12: documentation, a CI workflow and the README.
 - Phase 9 (optional): the VS Code extension.
 
 Note: port 8000 may be occupied on this host; manual runs used `--port 8011`.

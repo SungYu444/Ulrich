@@ -26,6 +26,16 @@ the difference between documented reasons and inferences visible.
   - **change rationale**: tied to the code but about another aspect of it. Shown, never promoted.
   - **possibly related rationale**: from unlinked search matches or inferred links, ranked in the
     top 10 and mentioning the target or a question identifier.
+  - **untargeted search rationale** (added in Phase 10): when no file or symbol can be resolved,
+    nothing can be "tied to the code". A rationale sentence from a top-5 search match is then
+    counted as documented rationale with `basis: "search_match"`, but only under three
+    conditions:
+    - it shares at least two topical keywords with the question;
+    - every identifier in the question appears verbatim in the sentence or its source title;
+    - the question has at least two keywords.
+
+    This can only yield `strongly_supported_inference`, never `explicitly_documented`, and the
+    explanation labels it "found by search (not linked to specific code)".
 - Classes:
   - `explicitly_documented`: documented rationale exists and a code target was resolved.
   - `strongly_supported_inference`: documented rationale exists but no code target was resolved.

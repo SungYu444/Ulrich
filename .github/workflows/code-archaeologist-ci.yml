@@ -1,0 +1,121 @@
+name: code-archaeologist CI
+
+on:
+  push:
+    paths: ["code-archaeologist/**", ".github/workflows/code-archaeologist-ci.yml"]
+  pull_request:
+    paths: ["code-archaeologist/**", ".github/workflows/code-archaeologist-ci.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: code-archaeologist/backend
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv python install 3.12
+      - run: uv sync --locked
+      - run: uv run ruff check app tests ../scripts
+      - run: uv run pytest -q -p no:logging --tb=short
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: code-archaeologist/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: code-archaeologist/frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [backend, frontend]
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/postgres
+      ALLOWED_REPO_ROOTS: ${{ github.workspace }}/code-archaeologist/.data
+      RUN_WORKER_IN_PROCESS: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: code-archaeologist/frontend/package-lock.json
+      - name: Prepare backend and fixture repository
+        working-directory: code-archaeologist/backend
+        run: |
+          uv python install 3.12
+          uv sync --locked
+          uv run alembic upgrade head
+          uv run python ../scripts/make_fixture_repo.py ../.data/fixture --force
+      - name: Start backend
+        working-directory: code-archaeologist/backend
+        run: |
+          nohup uv run uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000 > ../backend.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:8000/ready && break; sleep 2; done
+          curl -fs http://127.0.0.1:8000/ready
+      - name: Install frontend and browser
+        working-directory: code-archaeologist/frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Start frontend
+        working-directory: code-archaeologist/frontend
+        run: |
+          nohup npm run dev -- --host 127.0.0.1 --port 5173 > ../frontend.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:5173 > /dev/null && break; sleep 2; done
+      - name: Run Playwright
+        working-directory: code-archaeologist/frontend
+        run: npm run e2e
+      - name: Show server logs on failure
+        if: failure()
+        working-directory: code-archaeologist
+        run: tail -n 200 backend.log frontend.log || true
