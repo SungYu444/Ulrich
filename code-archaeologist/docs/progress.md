@@ -9,8 +9,8 @@ Status legend: **Verified** = implemented, run, and tested on the development ho
   pgvector 0.6.2 via `pgserver` (embedded, ADR 0007).
 - Docker Compose was later run on Ubuntu 24.04 with Docker Engine 29.1.3 and Compose 2.40.3.
   See **Docker Compose verification**.
-- `.env.example` could not be created: the path is blocked by an organization content-exclusion
-  policy in this environment. All variables are documented in `docs/setup.md` instead.
+- `.env.example` lists every setting the backend, frontend and Compose read. `.env` is
+  gitignored; `.env.example` is tracked. Copy it to `.env` (Compose) or `backend/.env` (native API).
 
 ## Phase 0 — Inspection and planning — Verified
 
@@ -599,8 +599,26 @@ GET http://127.0.0.1:5173/ready → 200 migration_revision 0007
 ```
 
 **Not verified through Compose:** indexing a repository from the `/repos` mount, and a live Ollama
-request. `.env` was omitted (`env_file` is optional). There is still no `.env.example` (the path
-is blocked in the original environment); `docs/setup.md` no longer tells you to copy it.
+request. `.env` was omitted on that run (`env_file` is optional).
+
+## Environment template
+
+`.env.example` is the committed template for the variables in `backend/app/config.py`, the
+Compose interpolations (`POSTGRES_PASSWORD`, `REPOS_DIR`, `OLLAMA_BASE_URL`) and the Vite
+dev-server variables (`VITE_BACKEND_URL`, `VITE_HOST`). Optional test overrides
+(`TEST_DATABASE_URL`, `E2E_FIXTURE_REPO`, `E2E_BASE_URL`) are commented out. Secrets are
+commented out. `OLLAMA_BASE_URL` is commented out so a copied `.env` does not replace Compose's
+`host.docker.internal` default. `docs/setup.md` tells you to copy the template.
+
+Checked here with Compose v2.40.3, which is the same version used for the live run above.
+Docker Engine is not installed on this host, so the stack was not started. From
+`code-archaeologist/`, `.env.example` was copied to `.env` and `docker compose config` succeeded.
+`POSTGRES_PASSWORD` and `REPOS_DIR` were substituted, `DATABASE_URL` pointed at `db:5432` with
+that password, `ALLOWED_REPO_ROOTS` stayed `/repos`, `OLLAMA_BASE_URL` stayed
+`http://host.docker.internal:11434`, and the frontend service kept
+`VITE_BACKEND_URL=http://backend:8000` and `VITE_HOST=0.0.0.0`. Commented secrets were absent
+from the rendered backend environment. Loading the same file through `Settings` left `API_KEY`,
+`GITHUB_TOKEN`, `LLM_API_KEY` and `LLM_BASE_URL` unset and kept the native Ollama default.
 
 ## Next steps
 
