@@ -28,6 +28,9 @@ services:
     volumes:
       # Repositories to index are mounted read-only. Set REPOS_DIR in .env.
       - ${REPOS_DIR:-./tests/fixtures}:/repos:ro
+    # Linux Engine does not define host.docker.internal; OLLAMA_BASE_URL uses it.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       db:
         condition: service_healthy
