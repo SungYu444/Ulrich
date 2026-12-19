@@ -14,10 +14,9 @@ export function CitationProvider({ repoId, evidence, children }: { repoId: strin
 export function CitationChip({ id }: { id: string }) {
   const { repoId, evidence, setHighlighted } = useCitations()
   const e = evidence.get(id)
-  const base = 'inline-flex items-center rounded bg-indigo-50 px-1 font-mono text-[11px] font-semibold text-indigo-800 ring-1 ring-inset ring-indigo-200 hover:bg-indigo-100'
   if (!e) {
     // Should never happen: the backend validates citations. Render visibly rather than hiding it.
-    return <span className="inline-flex rounded bg-red-50 px-1 font-mono text-[11px] text-red-800 ring-1 ring-red-200" title="Citation not in evidence set">[{id}?]</span>
+    return <span className="inline-flex border border-[rgba(195,77,60,.4)] bg-[rgba(195,77,60,.08)] px-1 font-mono text-[10px] tracking-[0.04em] text-[var(--signal)]" title="Citation not in evidence set">[{id}?]</span>
   }
   const link = sourceLink(repoId, e)
   const label = `${id}: ${SOURCE_LABEL[e.source_type] ?? e.source_type} — ${e.title}`
@@ -28,11 +27,12 @@ export function CitationChip({ id }: { id: string }) {
     onBlur: () => setHighlighted(null),
     title: label,
     'aria-label': `Open source ${label}`,
-    className: base,
+    className: 'cite-tag',
   }
-  if (link.internal) return <Link to={link.internal} {...handlers}>[{id}]</Link>
-  if (link.external) return <a href={link.external} target="_blank" rel="noreferrer noopener" {...handlers}>[{id}]</a>
-  return <a href={`#ev-${id}`} {...handlers}>[{id}]</a>
+  const text = `[CITE ${id}]`
+  if (link.internal) return <Link to={link.internal} {...handlers}>{text}</Link>
+  if (link.external) return <a href={link.external} target="_blank" rel="noreferrer noopener" {...handlers}>{text}</a>
+  return <a href={`#ev-${id}`} {...handlers}>{text}</a>
 }
 
 export function Citations({ ids }: { ids: string[] }) {

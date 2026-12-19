@@ -28,7 +28,7 @@ export default function App() {
         <Route path="/investigate" element={<InvestigatePage />} />
         <Route path="/investigations/:invId" element={<InvestigationPage />} />
         <Route path="/settings" element={<SettingsPage />} />
-        <Route path="*" element={<EmptyState title="Page not found">Use the navigation above.</EmptyState>} />
+        <Route path="*" element={<EmptyState title="Page not found">Use the navigation to return to the archive.</EmptyState>} />
       </Routes>
     </Layout>
   )
