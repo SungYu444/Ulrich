@@ -50,7 +50,7 @@ export function InvestigateForm({ repositoryId, target, allowCloud }: { reposito
         <label htmlFor="inv-question" className="label">Question</label>
         <textarea
           id="inv-question"
-          className="input min-h-[72px]"
+          className="input min-h-[72px] font-serif"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           placeholder="Why does this function perform a manual permission check?"
@@ -59,7 +59,7 @@ export function InvestigateForm({ repositoryId, target, allowCloud }: { reposito
         />
         <div className="mt-1 flex flex-wrap gap-1">
           {EXAMPLE_QUESTIONS.map((q) => (
-            <button key={q} type="button" className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700 hover:bg-slate-200" onClick={() => setQuestion(q)}>
+            <button key={q} type="button" className="border border-[var(--rule)] px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.04em] text-[var(--secondary)] hover:border-[var(--clay)] hover:text-[var(--clay)]" onClick={() => setQuestion(q)}>
               {q}
             </button>
           ))}
@@ -72,13 +72,13 @@ export function InvestigateForm({ repositoryId, target, allowCloud }: { reposito
             <input type="radio" name="narrator" value="deterministic" checked={narrator === 'deterministic'} onChange={() => setNarrator('deterministic')} />
             Deterministic (no AI model; works offline)
           </label>
-          <label className={`flex items-center gap-2 ${llmAvailable ? '' : 'text-slate-400'}`}>
+          <label className={`flex items-center gap-2 ${llmAvailable ? '' : 'text-[var(--muted)]'}`}>
             <input type="radio" name="narrator" value="llm" disabled={!llmAvailable} checked={narrator === 'llm'} onChange={() => setNarrator('llm')} />
             LLM narration{llmAvailable ? ` (${llm.provider}${llm.model ? ` · ${llm.model}` : ''}${llmIsRemote ? ', remote' : ', local'})` : ' (not configured)'}
           </label>
         </div>
         {narrator === 'llm' && llmIsRemote && (
-          <label className="mt-2 flex items-start gap-2 rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
+          <label className="mt-2 flex items-start gap-2 border border-[rgba(154,118,98,.4)] bg-[rgba(154,118,98,.08)] p-2 text-xs text-[var(--ink)]">
             <input type="checkbox" checked={cloudConsent} onChange={(e) => setCloudConsent(e.target.checked)} disabled={!allowCloud} />
             <span>
               I authorize sending the retrieved evidence excerpts for this question to the remote model provider.
@@ -90,7 +90,7 @@ export function InvestigateForm({ repositoryId, target, allowCloud }: { reposito
       <button type="submit" className="btn-primary" disabled={m.isPending || question.trim().length < 3}>
         {m.isPending ? 'Investigating…' : 'Investigate'}
       </button>
-      {m.isPending && <p role="status" className="text-xs text-slate-500">Collecting history, discussions and documentation…</p>}
+      {m.isPending && <p role="status" className="meta">Collecting history, discussions and documentation…</p>}
       {m.isError && <ErrorState error={m.error} title="Investigation failed" />}
     </form>
   )

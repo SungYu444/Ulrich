@@ -46,10 +46,10 @@ function DirNode({ dir, depth, selected, onSelect, open, toggle }: {
             <button
               type="button"
               onClick={() => toggle(d.path)}
-              className="flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-sm text-slate-800 hover:bg-slate-100"
+              className="flex w-full items-center gap-1 px-1 py-0.5 text-left font-mono text-[12px] text-[var(--ink)] hover:bg-[rgba(154,118,98,.08)]"
               style={{ paddingLeft: depth * 12 + 4 }}
             >
-              <span aria-hidden="true" className="w-3 text-slate-400">{isOpen ? '▾' : '▸'}</span>
+              <span aria-hidden="true" className="w-3 text-[var(--muted)]">{isOpen ? '▾' : '▸'}</span>
               <span className="truncate">{d.name}/</span>
             </button>
             {isOpen && <DirNode dir={d} depth={depth + 1} selected={selected} onSelect={onSelect} open={open} toggle={toggle} />}
@@ -66,11 +66,11 @@ function DirNode({ dir, depth, selected, onSelect, open, toggle }: {
               onClick={() => onSelect(f.path)}
               aria-current={isSel ? 'true' : undefined}
               title={f.path}
-              className={`flex w-full items-center justify-between gap-2 rounded px-1 py-0.5 text-left text-sm ${isSel ? 'bg-indigo-50 font-medium text-indigo-900' : 'text-slate-700 hover:bg-slate-100'}`}
+              className={`flex w-full items-center justify-between gap-2 px-1 py-0.5 text-left font-mono text-[12px] ${isSel ? 'bg-[rgba(154,118,98,.14)] font-medium text-[var(--ink)]' : 'text-[var(--secondary)] hover:bg-[rgba(154,118,98,.08)]'}`}
               style={{ paddingLeft: depth * 12 + 20 }}
             >
               <span className={`truncate ${f.is_deleted ? 'line-through' : ''}`}>{name}</span>
-              {f.language && <span className="shrink-0 text-[10px] uppercase tracking-wide text-slate-400">{f.language}</span>}
+              {f.language && <span className="kicker shrink-0">{f.language}</span>}
             </button>
           </li>
         )
@@ -114,7 +114,7 @@ export function FileTree({ files, selected, onSelect }: { files: RepoFile[]; sel
     <div>
       <label htmlFor="file-filter" className="sr-only">Filter files</label>
       <input id="file-filter" className="input mb-2" placeholder="Filter files…" value={filter} onChange={(e) => setFilter(e.target.value)} />
-      {filtered.length === 0 ? <p className="text-sm text-slate-500">No matching files.</p> : (
+      {filtered.length === 0 ? <p className="text-sm text-[var(--secondary)]">No matching files.</p> : (
         <DirNode dir={tree} depth={0} selected={selected} onSelect={onSelect} open={allOpen} toggle={toggle} />
       )}
     </div>

@@ -1,12 +1,12 @@
 import type { Confidence } from '../api/types'
 
 export const TONES = {
-  slate: 'bg-slate-100 text-slate-700 ring-slate-200',
-  green: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
-  blue: 'bg-sky-50 text-sky-800 ring-sky-200',
-  amber: 'bg-amber-50 text-amber-900 ring-amber-200',
-  red: 'bg-red-50 text-red-800 ring-red-200',
-  violet: 'bg-violet-50 text-violet-800 ring-violet-200',
+  slate: 'border-[var(--rule)] bg-[rgba(115,118,109,.08)] text-[var(--ink)]',
+  green: 'border-[rgba(115,118,109,.35)] bg-[rgba(115,118,109,.12)] text-[#3f4a3c]',
+  blue: 'border-[rgba(76,141,165,.35)] bg-[rgba(76,141,165,.1)] text-[var(--water-ink)]',
+  amber: 'border-[rgba(154,118,98,.4)] bg-[rgba(154,118,98,.1)] text-[#6d5344]',
+  red: 'border-[rgba(195,77,60,.4)] bg-[rgba(195,77,60,.08)] text-[var(--signal)]',
+  violet: 'border-[rgba(154,118,98,.35)] bg-[rgba(154,118,98,.08)] text-[#6a5348]',
 } as const
 
 export type Tone = keyof typeof TONES
@@ -44,4 +44,8 @@ export function formatDateTime(value: string | null | undefined): string {
   if (!value) return '—'
   const d = new Date(value)
   return Number.isNaN(d.getTime()) ? value : d.toLocaleString()
+}
+
+export function citeIndex(n: number): string {
+  return String(n).padStart(2, '0')
 }

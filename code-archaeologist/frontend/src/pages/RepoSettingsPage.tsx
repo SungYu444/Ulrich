@@ -21,31 +21,31 @@ function GithubCard({ repo }: { repo: Repository }) {
   const s = status.data
   const busy = s?.jobs.some((j) => ['queued', 'running'].includes(j.status))
   return (
-    <Card title="GitHub metadata (read-only)">
+    <Card kicker="Remote catalog" title="GitHub metadata (read-only)">
       {status.isLoading && <Spinner />}
       {status.isError && <ErrorState error={status.error} />}
       {s && (
         <div className="space-y-3 text-sm">
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-            <dt className="text-slate-500">Repository</dt>
+            <dt className="kicker">Repository</dt>
             <dd>{s.github ?? 'not configured'}</dd>
-            <dt className="text-slate-500">Token</dt>
+            <dt className="kicker">Token</dt>
             <dd>{s.token_configured ? <Badge tone="green">configured on server</Badge> : <Badge>none (60 requests/hour)</Badge>}</dd>
-            <dt className="text-slate-500">Last success</dt>
-            <dd>{formatDateTime(s.state?.last_success_at)}</dd>
+            <dt className="kicker">Last success</dt>
+            <dd className="font-mono text-xs">{formatDateTime(s.state?.last_success_at)}</dd>
             {s.state?.rate_limit_remaining !== null && s.state?.rate_limit_remaining !== undefined && (
               <>
-                <dt className="text-slate-500">Rate limit left</dt>
+                <dt className="kicker">Rate limit left</dt>
                 <dd>{s.state.rate_limit_remaining}</dd>
               </>
             )}
             {s.state?.last_error && (
               <>
-                <dt className="text-slate-500">Last error</dt>
-                <dd className="text-red-800">{s.state.last_error}</dd>
+                <dt className="kicker">Last error</dt>
+                <dd className="text-[var(--signal)]">{s.state.last_error}</dd>
               </>
             )}
-            <dt className="text-slate-500">Latest job</dt>
+            <dt className="kicker">Latest job</dt>
             <dd><JobBadge job={s.jobs[0]} /></dd>
           </dl>
           <div className="flex flex-wrap gap-2">
@@ -57,7 +57,7 @@ function GithubCard({ repo }: { repo: Repository }) {
             </button>
           </div>
           {sync.isError && <ErrorState error={sync.error} title="Sync could not start" />}
-          <p className="text-xs text-slate-500">Only GET requests are made to api.github.com. Nothing is ever written to GitHub.</p>
+          <p className="meta">Only GET requests are made to api.github.com. Nothing is ever written to GitHub.</p>
         </div>
       )}
     </Card>
@@ -95,7 +95,7 @@ function SettingsForm({ repo }: { repo: Repository }) {
   }
   const branches = repo.branches ?? []
   return (
-    <Card title="Repository settings">
+    <Card kicker="Record" title="Repository settings">
       <form onSubmit={submit} className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
@@ -124,11 +124,11 @@ function SettingsForm({ repo }: { repo: Repository }) {
           <input type="checkbox" className="mt-1" checked={form.allow_cloud_llm} onChange={(e) => setForm({ ...form, allow_cloud_llm: e.target.checked })} />
           <span>
             Allow sending evidence excerpts from this repository to a <strong>remote</strong> LLM provider.
-            <span className="block text-xs text-slate-500">Also requires server opt-in (ALLOW_CLOUD_LLM) and per-question consent. Off by default.</span>
+            <span className="mt-1 block meta">Also requires server opt-in (ALLOW_CLOUD_LLM) and per-question consent. Off by default.</span>
           </span>
         </label>
         <button type="submit" className="btn-primary" disabled={m.isPending}>{m.isPending ? 'Saving…' : 'Save settings'}</button>
-        {m.isSuccess && <p role="status" className="text-sm text-emerald-700">Saved.</p>}
+        {m.isSuccess && <p role="status" className="text-sm text-[#3f4a3c]">Saved.</p>}
         {m.isError && <ErrorState error={m.error} title="Could not save" />}
       </form>
     </Card>
@@ -147,8 +147,8 @@ function DangerZone({ repo }: { repo: Repository }) {
     },
   })
   return (
-    <Card title="Delete indexed data">
-      <p className="mb-3 text-sm text-slate-700">
+    <Card kicker="Deaccession" title="Delete indexed data">
+      <p className="mb-3 text-sm text-[var(--ink)]">
         Removes this repository and <strong>all</strong> indexed data (commits, files, symbols, documents, GitHub metadata, embeddings and saved
         investigations) from the database. The Git repository on disk is not touched.
       </p>
