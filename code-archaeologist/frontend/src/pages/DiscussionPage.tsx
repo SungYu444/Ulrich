@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { Repository } from '../api/types'
+import { PathText } from '../components/PathText'
 import { RepoShell } from '../components/RepoShell'
 import { Badge, Card, ErrorState, Spinner } from '../components/ui'
 import { formatDate, shortSha } from '../lib/format'
@@ -42,8 +43,8 @@ function Discussion({ repo, kind, number }: { repo: Repository; kind: 'pull' | '
                   <span className="meta">{c.author_login ?? 'unknown'}</span>
                   <span className="meta">{formatDate(c.created_at)}</span>
                   {c.path && (
-                    <Link className="link font-mono" to={codeHref(repo.id, c.path, c.line)}>
-                      {c.path}{c.line ? `:${c.line}` : ''}
+                    <Link className="link min-w-0 font-mono" to={codeHref(repo.id, c.path, c.line)}>
+                      <PathText value={`${c.path}${c.line ? `:${c.line}` : ''}`} />
                     </Link>
                   )}
                   {c.html_url && <a className="link ml-auto" href={c.html_url} target="_blank" rel="noreferrer noopener">GitHub ↗</a>}

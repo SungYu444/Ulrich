@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom'
 import { api } from '../api/client'
 import type { Repository } from '../api/types'
 import { RepoTabs } from './Layout'
+import { PathText } from './PathText'
 import { ErrorState, JobBadge, PageHeader, Spinner } from './ui'
 import { shortSha } from '../lib/format'
 
@@ -33,7 +34,7 @@ export function RepoShell({ id, title, children }: { id: string; title?: ReactNo
         title={title ?? repo.name}
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-xs">{repo.local_path}</span>
+            <PathText value={repo.local_path} className="font-mono text-xs" />
             {repo.snapshot_commit_sha && (
               <span className="meta">
                 indexed {repo.snapshot_branch} @ <span className="font-mono">{shortSha(repo.snapshot_commit_sha)}</span>
