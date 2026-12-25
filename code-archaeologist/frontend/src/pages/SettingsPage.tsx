@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { getApiKey, setApiKey } from '../api/http'
 import { api } from '../api/client'
+import { AsciiPlate } from '../components/AsciiPlate'
 import { Badge, Card, ErrorState, PageHeader, Spinner } from '../components/ui'
 
 function Row({ k, children }: { k: string; children: React.ReactNode }) {
@@ -26,7 +27,8 @@ export function SettingsPage() {
   return (
     <>
       <PageHeader kicker="Archive / Settings" title="Settings" subtitle="Server configuration is read-only here; change it with environment variables (see docs/setup.md)." />
-      <div className="grid gap-5 lg:grid-cols-2">
+      <AsciiPlate kind="catalog" />
+      <div className="grid gap-6 lg:grid-cols-2">
         <Card kicker="Privacy log" title="Privacy: what leaves this machine">
           {q.isLoading && <Spinner />}
           {q.isError && <ErrorState error={q.error} />}

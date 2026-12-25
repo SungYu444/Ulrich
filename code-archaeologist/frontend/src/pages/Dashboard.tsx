@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import type { Repository } from '../api/types'
+import { AsciiPlate } from '../components/AsciiPlate'
 import { Badge, Card, ConfidenceBadge, EmptyState, ErrorState, JobBadge, PageHeader, Spinner } from '../components/ui'
 import { formatDateTime, shortSha } from '../lib/format'
 
@@ -128,7 +129,8 @@ export function Dashboard() {
   return (
     <>
       <PageHeader kicker="Archive / Dashboard" title="Dashboard" subtitle="Explain why code exists — with evidence from Git history, pull requests, issues and documentation." />
-      <div className="grid gap-5 xl:grid-cols-3">
+      <AsciiPlate kind="strata" />
+      <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-5 xl:col-span-2">
           <Card kicker="Catalog" title="Repositories">
             {repos.isLoading && <Spinner />}
