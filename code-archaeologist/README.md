@@ -187,6 +187,7 @@ keeps documented and undocumented reasons apart, not that it matches a general b
 | [0006](docs/decisions/0006-safe-git-invocation.md) | Hardened Git CLI invocation |
 | [0007](docs/decisions/0007-embedded-postgres-for-dev-and-tests.md) | Embedded PostgreSQL for development and tests |
 | [0008](docs/decisions/0008-evidence-index.md) | A single evidence index for all searchable sources |
+| [0009](docs/decisions/0009-hnsw-ann-index.md) | Optional HNSW index; exact vector search remains the default |
 
 ## Documentation
 
@@ -200,8 +201,9 @@ keeps documented and undocumented reasons apart, not that it matches a general b
 
 - **Embeddings.** The default embeddings are a local *hashing* model. They are lexical rather than
   semantic. On the fixture, `fastembed` and Ollama (`all-minilm`) improve untargeted paraphrase
-  retrieval; targeted recall@10 is already 1.0 with hash, so hash remains the default. There is no
-  ANN index yet; vector search is exact. See `docs/evaluation.md`.
+  retrieval; targeted recall@10 is already 1.0 with hash, so hash remains the default. Vector
+  search is exact by default. An optional HNSW index is available with `VECTOR_SEARCH=hnsw`.
+  See `docs/evaluation.md`.
 - **LLM narration** is optional. On the fixture, local Qwen 1.5B and Llama 3.2 1B were much
   slower than the deterministic narrator, and accepted claims were not always supported by the
   cited source. The deterministic narrator remains the default. See `docs/evaluation.md`.
@@ -224,7 +226,7 @@ keeps documented and undocumented reasons apart, not that it matches a general b
 
 1. Evaluate embedding providers and LLM narration on real repositories, with a larger labelled
    question set. Fixture results for embeddings and narration are in `docs/evaluation.md`.
-2. Add an HNSW index for vector search on large repositories.
+2. Re-measure HNSW recall and latency on large real repositories before considering it as the default.
 3. Add Tree-sitter grammars for Java, Rust, C# and others, through the existing parser interface.
 4. Add syntax highlighting in the code browser.
 5. Verify Docker Compose and CI on a Docker-enabled host.

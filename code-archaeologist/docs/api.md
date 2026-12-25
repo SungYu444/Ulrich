@@ -23,7 +23,7 @@ and interactive docs at `/docs`. All bodies are JSON.
 |---|---|---|
 | GET | `/health` | Process liveness. Always `{"status":"ok"}` if the process serves requests. |
 | GET | `/ready` | Dependency readiness: DB connection, pgvector and migration revision. Returns 200 `ready` or 503 `unavailable`. |
-| GET | `/api/system` | Effective non-secret configuration: providers, limits and deployment mode. |
+| GET | `/api/system` | Effective non-secret configuration: providers, limits, deployment mode and `embeddings.vector_search` (`exact` or `hnsw`). |
 
 ## Repositories and indexing
 

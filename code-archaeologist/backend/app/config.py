@@ -52,6 +52,12 @@ class Settings(BaseSettings):
     embedding_provider: Literal["hash", "fastembed", "ollama", "none"] = "hash"
     # fastembed: Hugging Face id. ollama: Ollama model name such as all-minilm.
     embedding_model: str = "BAAI/bge-small-en-v1.5"
+    # exact: sequential cosine scan (current default, stable ranks). hnsw: approximate index.
+    vector_search: Literal["exact", "hnsw"] = "exact"
+    hnsw_m: int = Field(default=16, ge=2, le=100)
+    hnsw_ef_construction: int = Field(default=64, ge=4, le=1000)
+    # Must be at least the candidate generator limit (50). Higher values improve recall.
+    hnsw_ef_search: int = Field(default=100, ge=50, le=1000)
     llm_provider: Literal["none", "ollama", "openai_compatible"] = "none"
     llm_model: str = "llama3.1"
     llm_base_url: str | None = None

@@ -53,6 +53,9 @@ export function SettingsPage() {
                 <Row k="Embeddings">
                   {s.embeddings.provider}{s.embeddings.model ? ` · ${s.embeddings.model}` : ''}{' '}
                   {s.embeddings.leaves_machine ? <Badge tone="amber">sends text to provider</Badge> : <Badge tone="green">computed locally</Badge>}
+                  {s.embeddings.vector_search && (
+                    <span className="block text-xs text-slate-500">Vector search: {s.embeddings.vector_search}</span>
+                  )}
                 </Row>
                 <Row k="GitHub">
                   {s.github.token_configured ? <Badge tone="blue">token configured</Badge> : <Badge>anonymous</Badge>}
