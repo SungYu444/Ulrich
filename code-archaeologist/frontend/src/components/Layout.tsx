@@ -17,14 +17,17 @@ export function Layout({ children }: { children: ReactNode }) {
         Skip to main content
       </a>
       <header className="app-header">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5">
-          <NavLink to="/" className="brand-line">
-            <span className="brand-mark" aria-hidden="true">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-2 lg:flex-nowrap lg:gap-x-6">
+          <NavLink to="/" className="brand-line w-full sm:w-auto sm:shrink-0">
+            <span className="brand-mark shrink-0" aria-hidden="true">
               <img src="/favicon.svg" alt="" className="h-4 w-4" />
             </span>
-            <span>Ulrich / Knowledge Archaeologist</span>
+            <span className="whitespace-nowrap">Ulrich / Knowledge Archaeologist</span>
           </NavLink>
-          <nav aria-label="Primary" className="order-3 w-full sm:order-none sm:w-auto">
+          <div className="ml-auto shrink-0 lg:order-3">
+            <SystemStatus />
+          </div>
+          <nav aria-label="Primary" className="order-3 w-full lg:order-none lg:w-auto">
             <ul className="flex gap-1 overflow-x-auto">
               {NAV.map((n) => (
                 <li key={n.to}>
@@ -39,16 +42,13 @@ export function Layout({ children }: { children: ReactNode }) {
               ))}
             </ul>
           </nav>
-          <div className="ml-auto">
-            <SystemStatus />
-          </div>
         </div>
       </header>
-      <main id="main" tabIndex={-1} className="mx-auto max-w-[1600px] px-4 py-8 focus:outline-none">
+      <main id="main" tabIndex={-1} className="site-main mx-auto max-w-[1600px] px-4 focus:outline-none">
         {children}
       </main>
       <footer className="site-footer">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 overflow-hidden">
+        <div className="footer-row mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2">
           <span className="kicker">Archive / excavation log</span>
           <pre className="ascii-rule" aria-hidden="true">~~~~ :::: ==== ####  ·  trench / catalog</pre>
           <span className="kicker">Evidence before explanation</span>
@@ -68,7 +68,7 @@ const REPO_TABS = [
 export function RepoTabs({ id }: { id: string }) {
   return (
     <nav aria-label="Repository" className="mb-4 border-b border-[var(--rule)]">
-      <ul className="-mb-px flex gap-1 overflow-x-auto">
+      <ul className="-mb-px flex flex-wrap gap-x-1">
         {REPO_TABS.map((t) => (
           <li key={t.label}>
             <NavLink

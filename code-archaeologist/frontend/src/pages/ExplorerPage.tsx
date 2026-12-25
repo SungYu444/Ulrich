@@ -6,9 +6,12 @@ import { CodeView, type LineRange } from '../components/CodeView'
 import { FileTree } from '../components/FileTree'
 import { InvestigateForm } from '../components/InvestigateForm'
 import { RepoShell } from '../components/RepoShell'
+import { PathText } from '../components/PathText'
 import { Badge, Card, EmptyState, ErrorState, Spinner } from '../components/ui'
 import { formatDate, shortSha } from '../lib/format'
 import { codeHref } from '../lib/sources'
+
+const DOC_LANGUAGES = new Set(['markdown', 'rst', 'asciidoc', 'text'])
 
 function useSelection(): [string | null, LineRange | null, number | null, (p: Record<string, string | null>) => void] {
   const [sp, setSp] = useSearchParams()
@@ -42,7 +45,7 @@ function SymbolList({ symbols, activeId, onPick }: { symbols: Symbol[]; activeId
           >
             <span className="kicker w-14 shrink-0">{s.kind}</span>
             <span className="truncate font-mono">{s.name}</span>
-            <span className="ml-auto shrink-0 font-mono text-xs text-[var(--muted)]">
+            <span className="ml-auto shrink-0 font-mono text-xs text-[var(--secondary)]">
               {s.start_line}–{s.end_line}
             </span>
           </button>
@@ -107,11 +110,11 @@ function RelatedFiles({ repoId, path }: { repoId: string; path: string }) {
       {groups.map(([label, paths]) => (
         <div key={label}>
           <h3 className="kicker">{label}</h3>
-          {paths.length === 0 ? <p className="text-[var(--muted)]">none</p> : (
+          {paths.length === 0 ? <p className="text-[var(--secondary)]">none</p> : (
             <ul className="mt-1 space-y-0.5">
               {paths.slice(0, 8).map((p) => (
-                <li key={p} className="truncate">
-                  <Link className="link font-mono text-xs" to={codeHref(repoId, p)}>{p}</Link>
+                <li key={p} className="min-w-0">
+                  <Link className="link font-mono text-xs" to={codeHref(repoId, p)}><PathText value={p} /></Link>
                 </li>
               ))}
             </ul>
@@ -140,25 +143,25 @@ function Explorer({ repo }: { repo: Repository }) {
         : {}
 
   return (
-    <div className="grid-15 grid gap-4 border border-[var(--rule)] p-3 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)_360px]">
-      <Card kicker="Index" title={`Files${files.data ? ` (${files.data.length})` : ''}`} className="lg:row-span-2">
+    <div className="grid-15 grid min-w-0 items-start gap-4 border border-[var(--rule)] p-3 md:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)_360px]">
+      <Card kicker="Index" title={`Files${files.data ? ` (${files.data.length})` : ''}`} className="explorer-index min-w-0 md:sticky">
         {files.isLoading && <Spinner />}
         {files.isError && <ErrorState error={files.error} />}
         {files.data && (
-          <div className="max-h-[75vh] overflow-auto">
+          <div className="max-h-[36vh] min-w-0 overflow-auto md:max-h-[75vh]">
             <FileTree files={files.data} selected={path} onSelect={(p) => update({ path: p, line: null, end: null, symbol: null })} />
           </div>
         )}
       </Card>
 
       <div className="min-w-0 space-y-4">
-        {!path && <div className="lg:col-span-1 xl:col-span-2"><EmptyState title="Select a file">Choose a file from the tree to browse its code, symbols and history.</EmptyState></div>}
+        {!path && <div className="md:col-span-1 xl:col-span-2"><EmptyState title="Select a file">Choose a file from the tree to browse its code, symbols and history.</EmptyState></div>}
         {path && (
           <Card
             kicker="Dig site"
-            title={<span className="font-mono normal-case tracking-normal">{path}</span>}
+            title={<PathText value={path} className="font-mono normal-case tracking-normal" />}
             actions={
-              <span className="flex items-center gap-2 text-xs text-[var(--secondary)]">
+              <span className="flex flex-wrap items-center gap-2 text-xs text-[var(--secondary)]">
                 {file.data?.file.language && <Badge>{file.data.file.language}</Badge>}
                 {file.data?.file.parse_status && <Badge tone={file.data.file.parse_status === 'failed' ? 'red' : 'slate'}>{file.data.file.parse_status}</Badge>}
                 {file.data?.commit_sha && <span className="font-mono">@ {shortSha(file.data.commit_sha)}</span>}
@@ -171,10 +174,22 @@ function Explorer({ repo }: { repo: Repository }) {
             {file.data && file.data.content !== null && (
               <>
                 {file.data.path_history.length > 1 && (
-                  <p className="mb-2 meta">Previously: {file.data.path_history.slice(1).join(' ← ')}</p>
+                  <p className="mb-2 meta">
+                    Previously:{' '}
+                    {file.data.path_history.slice(1).map((p, i) => (
+                      <span key={`${p}-${i}`}>
+                        {i > 0 ? ' ← ' : ''}
+                        <PathText value={p} />
+                      </span>
+                    ))}
+                  </p>
                 )}
-                <p className="mb-2 meta">Click a line number to select it; shift-click to select a range.</p>
-                <CodeView content={file.data.content} selection={sel} onSelect={pickLines} label={`Source of ${path}`} />
+                <p className="mb-2 meta">
+                  {file.data.file.language && DOC_LANGUAGES.has(file.data.file.language)
+                    ? 'Click a line number to select it; shift-click to select a range. Long documentation lines wrap.'
+                    : 'Click a line number to select it; shift-click to select a range.'}
+                </p>
+                <CodeView content={file.data.content} selection={sel} onSelect={pickLines} label={`Source of ${path}`} wrap={!!file.data.file.language && DOC_LANGUAGES.has(file.data.file.language)} />
               </>
             )}
           </Card>
@@ -182,13 +197,14 @@ function Explorer({ repo }: { repo: Repository }) {
       </div>
 
       {path && (
-        <div className="min-w-0 space-y-4 lg:col-start-2 xl:col-start-3 xl:row-start-1">
+        <div className="order-3 min-w-0 space-y-4 md:col-start-2 xl:col-start-3 xl:row-start-1">
           <Card kicker="Inquiry" title="Investigate">
             <p className="mb-3 text-sm text-[var(--ink)]">
               Target:{' '}
-              <span className="font-mono text-xs">
-                {activeSymbol ? `${activeSymbol.kind} ${activeSymbol.qualified_name}` : sel ? `${path}:${sel.start}${sel.end !== sel.start ? `-${sel.end}` : ''}` : path}
-              </span>
+              <PathText
+                className="font-mono text-xs"
+                value={activeSymbol ? `${activeSymbol.kind} ${activeSymbol.qualified_name}` : sel ? `${path}:${sel.start}${sel.end !== sel.start ? `-${sel.end}` : ''}` : path}
+              />
             </p>
             <InvestigateForm repositoryId={repo.id} target={target} allowCloud={repo.allow_cloud_llm} />
           </Card>

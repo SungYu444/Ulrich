@@ -1,6 +1,11 @@
 /** Decorative ASCII plates for Ulrich. Hidden from assistive tech; never used as content. */
 
-const STRATA = String.raw`
+/** Keep the first line's indent. String.trim() would shift the plate left of the rows below it. */
+function plateArt(raw: string) {
+  return raw.replace(/^\n/, '').replace(/\n[ \t]*$/, '')
+}
+
+const STRATA = plateArt(String.raw`
         .  :  .  :  .  :  .  :  .  :  .  :  .  :  .
    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
    ::::::::::::::::::::::::::::::::::::::::::::::::
@@ -13,9 +18,9 @@ const STRATA = String.raw`
    ################################################   01  origin
                     |              |
                  [  trench   /   grid  ]
-`.trim()
+`)
 
-const GRID = String.raw`
+const GRID = plateArt(String.raw`
    +--+--+--+--+--+--+--+--+--+--+
    |  |##|  |  |::|  |##|  |  |::|
    +--+--+--+--+--+--+--+--+--+--+
@@ -25,21 +30,30 @@ const GRID = String.raw`
    +--+--+--+--+--+--+--+--+--+--+
    |##|  |  |::|  |##|  |  |::|##|
    +--+--+--+--+--+--+--+--+--+--+
-`.trim()
+`)
 
-const CATALOG = String.raw`
+const CATALOG = plateArt(String.raw`
    01  commit        ·  ·  ·  ·  ·  ·  ·  ·  08  issue
    02  pull request  ·  ·  ·  ·  ·  ·  ·  ·  09  review
    03  doc chunk     ·  ·  ·  ·  ·  ·  ·  ·  10  symbol
    04  code span     ·  ·  ·  ·  ·  ·  ·  ·  11  blame
    05  path history  ·  ·  ·  ·  ·  ·  ·  ·  12  unknown
-`.trim()
+`)
 
-const TRENCH = String.raw`
+const TRENCH = plateArt(String.raw`
    ::  ::  ::  ::
    --------------
    ##  ##  ##  ##
-`.trim()
+`)
+
+const LEDGER = plateArt(String.raw`
+   +------------------------------+
+   |  field ledger                |
+   |  env     read-only           |
+   |  key     this session        |
+   |  leave   local unless asked  |
+   +------------------------------+
+`)
 
 const PLATES = {
   strata: {
@@ -61,6 +75,11 @@ const PLATES = {
     art: TRENCH,
     caption: 'Empty trench',
     note: '',
+  },
+  ledger: {
+    art: LEDGER,
+    caption: 'Plate 04  /  field ledger',
+    note: 'Server settings stay on this machine. Change them with environment variables, not from this page.',
   },
 } as const
 

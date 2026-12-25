@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { RangeHistoryCommit, Repository } from '../api/types'
+import { PathText } from '../components/PathText'
 import { RepoShell } from '../components/RepoShell'
 import { Badge, Card, EmptyState, ErrorState, Spinner } from '../components/ui'
 import { citeIndex, formatDate, shortSha } from '../lib/format'
@@ -56,7 +57,7 @@ function TimelineItem({ repoId, c, introducedBy, index }: { repoId: string; c: R
         {introduced && <Badge tone="green">introduced</Badge>}
         {c.is_merge && <Badge tone="violet">merge</Badge>}
         {c.reasons.map((r) => <Badge key={r}>{REASON_LABEL[r] ?? r}</Badge>)}
-        <button type="button" className="ml-1 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--water-ink)] hover:text-[var(--water)] hover:underline" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <button type="button" className="ml-1 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--water-ink)] hover:text-[var(--umber)] hover:underline" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           {open ? 'Hide' : 'Show'} PRs & issues
         </button>
       </div>
@@ -88,19 +89,19 @@ function Timeline({ repo }: { repo: Repository }) {
             setSp({ path: draft.path.trim(), start: draft.start, end: draft.end || draft.start })
           }}
         >
-          <div className="min-w-64 flex-1">
+          <div className="min-w-0 flex-1 basis-full sm:basis-64">
             <label htmlFor="tl-path" className="label">File path</label>
             <input id="tl-path" className="input font-mono" required value={draft.path} onChange={(e) => setDraft({ ...draft, path: e.target.value })} />
           </div>
-          <div className="w-28">
+          <div className="w-[calc(50%-0.25rem)] min-w-0 sm:w-28">
             <label htmlFor="tl-start" className="label">Start line</label>
             <input id="tl-start" type="number" min={1} required className="input" value={draft.start} onChange={(e) => setDraft({ ...draft, start: e.target.value })} />
           </div>
-          <div className="w-28">
+          <div className="w-[calc(50%-0.25rem)] min-w-0 sm:w-28">
             <label htmlFor="tl-end" className="label">End line</label>
             <input id="tl-end" type="number" min={1} className="input" value={draft.end} onChange={(e) => setDraft({ ...draft, end: e.target.value })} />
           </div>
-          <button type="submit" className="btn-secondary">Trace</button>
+          <button type="submit" className="btn-secondary w-full sm:w-auto">Trace</button>
         </form>
         <p className="mt-2 meta">Tip: select a symbol or lines in the explorer and choose “Open full timeline”.</p>
       </Card>
@@ -113,13 +114,23 @@ function Timeline({ repo }: { repo: Repository }) {
           title={
             <span>
               <Link className="link font-mono normal-case tracking-normal" to={codeHref(repo.id, q.data.path, q.data.start_line, q.data.end_line)}>
-                {q.data.path}:{q.data.start_line}-{q.data.end_line}
+                <PathText value={`${q.data.path}:${q.data.start_line}-${q.data.end_line}`} />
               </Link>{' '}
               — {q.data.commits.length} commits
             </span>
           }
         >
-          {q.data.path_history.length > 1 && <p className="mb-3 meta">Path history: {q.data.path_history.join(' ← ')}</p>}
+          {q.data.path_history.length > 1 && (
+            <p className="mb-3 meta">
+              Path history:{' '}
+              {q.data.path_history.map((p, i) => (
+                <span key={`${p}-${i}`}>
+                  {i > 0 ? ' ← ' : ''}
+                  <PathText value={p} />
+                </span>
+              ))}
+            </p>
+          )}
           {q.data.warnings.map((w) => <p key={w} className="mb-2 text-xs text-[#6d5344]">{w}</p>)}
           {q.data.commits.length === 0 ? <EmptyState title="No commits found for this range" /> : (
             <ol className="strata" aria-label="Commits, newest first">

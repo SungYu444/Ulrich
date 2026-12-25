@@ -27,14 +27,14 @@ export function SettingsPage() {
   return (
     <>
       <PageHeader kicker="Archive / Settings" title="Settings" subtitle="Server configuration is read-only here; change it with environment variables (see docs/setup.md)." />
-      <AsciiPlate kind="catalog" />
+      <AsciiPlate kind="ledger" />
       <div className="grid gap-6 lg:grid-cols-2">
         <Card kicker="Privacy log" title="Privacy: what leaves this machine">
           {q.isLoading && <Spinner />}
           {q.isError && <ErrorState error={q.error} />}
           {s && (
             <div className="space-y-3 text-sm">
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+              <dl className="meta-grid">
                 <Row k="LLM narration">
                   {s.llm.provider === 'none' ? (
                     <><Badge tone="green">disabled</Badge> <span className="meta">Explanations are fully deterministic.</span></>
