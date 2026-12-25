@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from app.parsing.extract import parse_source, stable_symbol_key
+from app.ingestion.languages import CODE_LANGUAGES, detect_language
+from app.parsing.extract import SUPPORTED_LANGUAGES, parse_source, stable_symbol_key
 from app.parsing.processor import ImportResolver
 
 
@@ -157,6 +158,169 @@ func main() { fmt.Println(Version) }
     assert {(i.module, tuple(i.names)) for i in r.imports} == {("fmt", ()), ("example.com/mod/pkg/util", ("alias",))}
 
 
+def test_java_symbols():
+    src = '''package com.example.notes;
+import java.util.List;
+import static java.util.Collections.emptyList;
+import com.example.notes.auth.*;
+
+/** Permission checks. */
+public class Authz {
+    public static final int LIMIT = 10;
+    public Authz() {}
+
+    /** Return True when allowed. */
+    public boolean checkPermission(User user, String permission) {
+        return true;
+    }
+
+    public enum Role { ADMIN }
+    public interface Checker { boolean check(); }
+    public static class Nested { void m() {} }
+}
+'''
+    r = parse_source("java", src)
+    syms = _by_name(r)
+    assert syms["Authz"].kind == "class" and syms["Authz"].docstring == "Permission checks."
+    assert syms["Authz.LIMIT"].kind == "variable"
+    assert syms["Authz.Authz"].kind == "method"
+    assert syms["Authz.checkPermission"].kind == "method"
+    assert syms["Authz.checkPermission"].docstring == "Return True when allowed."
+    assert "checkPermission(User user, String permission)" in syms["Authz.checkPermission"].signature
+    assert syms["Authz.Role"].kind == "enum"
+    assert syms["Authz.Checker"].kind == "interface"
+    assert syms["Authz.Checker.check"].kind == "method"
+    assert syms["Authz.Nested.m"].kind == "method"
+    mods = {(i.module, tuple(i.names), i.kind) for i in r.imports}
+    assert ("java.util.List", ("List",), "import") in mods
+    assert ("java.util.Collections.emptyList", ("emptyList",), "static") in mods
+    assert ("com.example.notes.auth", ("*",), "import") in mods
+    assert not r.has_errors
+
+
+def test_rust_symbols():
+    src = '''use std::collections::HashMap;
+use crate::authz::{check_permission, Role};
+use super::util;
+use crate::foo::bar as baz;
+mod nested;
+
+/// Cache TTL in seconds.
+pub const CACHE_TTL_SECONDS: u64 = 37;
+
+/// Permission checks.
+pub struct Authz { n: i32 }
+
+pub enum Role { Admin }
+pub trait Checker { fn check(&self) -> bool; }
+
+impl Authz {
+    /// Get returns n.
+    pub fn get(&self) -> i32 { self.n }
+}
+
+impl Checker for Authz {
+    fn check(&self) -> bool { true }
+}
+
+pub fn top(a: i32) -> i32 { a }
+pub type Id = String;
+mod inner { pub fn helper() {} }
+'''
+    r = parse_source("rust", src)
+    syms = _by_name(r)
+    assert syms["CACHE_TTL_SECONDS"].kind == "variable"
+    assert syms["CACHE_TTL_SECONDS"].docstring == "Cache TTL in seconds."
+    assert syms["Authz"].kind == "struct" and syms["Authz"].docstring == "Permission checks."
+    assert syms["Role"].kind == "enum"
+    assert syms["Checker"].kind == "interface"
+    assert syms["Checker.check"].kind == "method"
+    assert syms["Authz.get"].kind == "method" and syms["Authz.get"].docstring == "Get returns n."
+    assert syms["Authz.check"].kind == "method"
+    assert syms["top"].kind == "function"
+    assert syms["Id"].kind == "type"
+    assert syms["inner.helper"].kind == "function"
+    mods = {(i.module, tuple(i.names), i.kind) for i in r.imports}
+    assert ("std::collections::HashMap", ("HashMap",), "import") in mods
+    assert ("crate::authz::check_permission", ("check_permission",), "import") in mods
+    assert ("crate::authz::Role", ("Role",), "import") in mods
+    assert ("super::util", ("util",), "import") in mods
+    assert ("crate::foo::bar", ("baz",), "import") in mods
+    assert ("nested", (), "mod") in mods
+    assert not r.has_errors
+
+
+def test_csharp_symbols():
+    src = '''using System;
+using System.Collections.Generic;
+using Auth = Example.Notes.Authz;
+using static System.Math;
+
+namespace Example.Notes;
+
+/// <summary>Permission checks.</summary>
+public class Authz
+{
+    public const int Limit = 10;
+    public Authz() {}
+    public int Count { get; set; }
+
+    /// <summary>Return True when allowed.</summary>
+    public bool CheckPermission(User user, string permission)
+    {
+        return true;
+    }
+
+    public enum Role { Admin }
+    public interface IChecker { bool Check(); }
+    public record Point(int X, int Y);
+    public struct Pair { public int A; }
+    public class Nested { public void M() {} }
+}
+'''
+    r = parse_source("csharp", src)
+    syms = _by_name(r)
+    assert syms["Authz"].kind == "class" and syms["Authz"].docstring == "Permission checks."
+    assert syms["Authz.Limit"].kind == "variable"
+    assert syms["Authz.Authz"].kind == "method"
+    assert syms["Authz.Count"].kind == "variable"
+    assert syms["Authz.CheckPermission"].kind == "method"
+    assert syms["Authz.CheckPermission"].docstring == "Return True when allowed."
+    assert syms["Authz.Role"].kind == "enum"
+    assert syms["Authz.IChecker"].kind == "interface"
+    assert syms["Authz.IChecker.Check"].kind == "method"
+    assert syms["Authz.Point"].kind == "class"
+    assert syms["Authz.Pair"].kind == "struct"
+    assert syms["Authz.Nested.M"].kind == "method"
+    mods = {(i.module, tuple(i.names), i.kind) for i in r.imports}
+    assert ("System", ("System",), "import") in mods
+    assert ("System.Collections.Generic", ("Generic",), "import") in mods
+    assert ("Example.Notes.Authz", ("Auth",), "import") in mods
+    assert ("System.Math", ("Math",), "static") in mods
+    assert not r.has_errors
+
+
+def test_new_language_syntax_errors_are_tolerated():
+    r = parse_source("java", "class Ok { void m() {} }\nclass Broken {\n")
+    assert r.has_errors
+    assert "Ok" in _by_name(r)
+    r = parse_source("rust", "fn ok() {}\nfn broken( {\n")
+    assert r.has_errors
+    assert "ok" in _by_name(r)
+    r = parse_source("csharp", "class Ok { void M() {} }\nclass Broken {\n")
+    assert r.has_errors
+    assert "Ok" in _by_name(r)
+
+
+def test_detect_language_and_supported_set():
+    assert detect_language("src/Authz.java") == "java"
+    assert detect_language("src/lib.rs") == "rust"
+    assert detect_language("Program.cs") == "csharp"
+    assert detect_language("src/authz.py") == "python"
+    assert CODE_LANGUAGES == set(SUPPORTED_LANGUAGES)
+    assert {"java", "rust", "csharp"} <= SUPPORTED_LANGUAGES
+
+
 def test_syntax_errors_are_tolerated():
     r = parse_source("python", "def ok():\n    return 1\n\ndef broken(:\n")
     assert r.has_errors
@@ -197,3 +361,27 @@ def test_import_resolver():
     assert r.resolve("typescript", "web/client.ts", "react") is None
     assert r.resolve("go", "main.go", "example.com/mod/pkg/util") == "pkg/util"
     assert r.resolve("go", "main.go", "fmt") is None
+
+
+def test_import_resolver_java_rust_csharp():
+    files = {
+        "src/main/java/com/example/notes/Authz.java",
+        "src/main/java/com/example/notes/auth/Checker.java",
+        "src/lib.rs", "src/authz.rs", "src/util.rs", "src/foo.rs", "src/nested.rs",
+        "src/authz/inner.rs",
+        "Example/Notes/Authz.cs", "Program.cs",
+    }
+    r = ImportResolver(files)
+    importer = "src/main/java/com/example/notes/Authz.java"
+    assert r.resolve("java", importer, "com.example.notes.Authz") == importer
+    assert r.resolve("java", importer, "com.example.notes.auth") == "src/main/java/com/example/notes/auth"
+    assert r.resolve("java", importer, "java.util.List") is None
+    assert r.resolve("rust", "src/lib.rs", "crate::authz") == "src/authz.rs"
+    assert r.resolve("rust", "src/lib.rs", "crate::authz::check_permission") == "src/authz.rs"
+    assert r.resolve("rust", "src/authz.rs", "super::util") == "src/util.rs"
+    assert r.resolve("rust", "src/lib.rs", "nested") == "src/nested.rs"
+    assert r.resolve("rust", "src/authz.rs", "inner") == "src/authz/inner.rs"
+    assert r.resolve("rust", "src/lib.rs", "std::collections::HashMap") is None
+    assert r.resolve("csharp", "Program.cs", "Example.Notes.Authz") == "Example/Notes/Authz.cs"
+    assert r.resolve("csharp", "Program.cs", "Example.Notes") == "Example/Notes"
+    assert r.resolve("csharp", "Program.cs", "System") is None

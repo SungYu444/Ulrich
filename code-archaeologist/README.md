@@ -25,7 +25,7 @@ tied to its sources.
   re-indexing and content-hash deduplication. Indexing runs as a database-backed background job,
   with progress and error reporting.
 - **Source code intelligence.** Tree-sitter extracts functions, classes, methods and imports for
-  Python, TypeScript/TSX, JavaScript and Go. Symbol identities survive file renames. The tool links
+  Python, TypeScript/TSX, JavaScript, Go, Java, Rust and C#. Symbol identities survive file renames. The tool links
   imports, co-changes and per-symbol commit history.
 - **GitHub integration (optional, read-only).**
   - Syncs PRs, issues, review comments, PR-to-commit associations and closing references.
@@ -168,8 +168,8 @@ hash embeddings. For the method and raw output, see [docs/evaluation.md](docs/ev
 | Confidence classification accuracy | 1.00 |
 
 Indexing `pallets/itsdangerous` (677 commits) took 2.7 s of server time on a cold index; an
-unchanged re-index took 0.83 s. Tests: 104 backend (pytest, real PostgreSQL), 13 frontend
-(Vitest), 4 end-to-end (Playwright, real backend), and for the VS Code extension 14 unit tests (one
+unchanged re-index took 0.83 s. Tests: 120 backend (pytest, real PostgreSQL), 14 frontend
+(Vitest), 5 end-to-end (Playwright, real backend), and for the VS Code extension 14 unit tests (one
 live against the API) plus 4 in a real VS Code extension host.
 
 These numbers come from a small fixture designed for this purpose. They show that the system
@@ -227,7 +227,7 @@ keeps documented and undocumented reasons apart, not that it matches a general b
 1. Evaluate embedding providers and LLM narration on real repositories, with a larger labelled
    question set. Fixture results for embeddings and narration are in `docs/evaluation.md`.
 2. Re-measure HNSW recall and latency on large real repositories before considering it as the default.
-3. Add Tree-sitter grammars for Java, Rust, C# and others, through the existing parser interface.
+3. Add Tree-sitter grammars for further languages (Kotlin, Ruby, C/C++ and others) through the existing parser interface. Java, Rust and C# are supported.
 4. Add syntax highlighting in the code browser.
 5. Verify Docker Compose and CI on a Docker-enabled host.
 

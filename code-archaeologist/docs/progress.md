@@ -645,12 +645,47 @@ too few candidates. See ADR 0009.
 **Not verified:** HNSW on real repositories, fastembed/Ollama under `VECTOR_SEARCH=hnsw`, and
 multi-repository filtered scans.
 
+## Java, Rust, and C# language support — Verified (fixture-style repos; 2026-12-25)
+
+`progress.md` asked to add more languages and did not name them. The README roadmap named
+Java, Rust, C# and others. Those three were added through the existing Tree-sitter parser
+interface: grammar wheels, extractors, `CODE_LANGUAGES`, and import resolution. Python,
+JavaScript, TypeScript, TSX and Go behaviour is unchanged. File extensions for these languages
+were already detected; they are now parsed for symbols and imports.
+
+Extracted symbols:
+- Java: classes, interfaces, enums, records, nested types, methods, constructors, fields.
+- Rust: functions, structs, enums, traits (stored as `interface`), impl methods, type aliases,
+  consts/statics, inline modules, `use` and `mod` imports.
+- C#: classes, interfaces, enums, records, structs, methods, constructors, fields, properties.
+
+Import resolution stays inside the repository:
+- Java: Maven-style roots (`src/main/java`, `src/test/java`, `src`) and type or package paths.
+- Rust: `crate`/`self`/`super`, `mod name;`, and `src/lib.rs` / `src/main.rs` layouts.
+- C#: `using` directives mapped to a matching `.cs` file or namespace directory.
+
+Every investigation claim still cites an evidence item. On a live three-file repository,
+targeted investigations of a Java method, a Rust function and a C# method returned cited facts
+and classified the undocumented reason as `unknown`.
+
+**Tests executed on this Linux host** (Python 3.12.3, embedded PostgreSQL):
+- `uv run pytest -q`: **120 passed**. `tests/test_parsing.py` covers Java, Rust and C# extraction,
+  syntax-error tolerance, language detection, and import resolution. `tests/test_symbols.py`
+  indexes a small Java/Rust/C# repository and checks symbols plus related files.
+- `uv run ruff check app tests ../scripts`: clean.
+- Frontend: `npm run lint`, `npm run typecheck`, `npm test` (**14 passed**) and `npm run build`.
+- Playwright: **5 passed** against the fixture repository.
+- VS Code extension: `npm test` (**13 passed**, 1 live test skipped).
+
+**Not verified:** real-world Java/Rust/C# repositories (Maven multi-module, Cargo workspaces,
+`.csproj` layouts), Kotlin/Ruby/C/C++, and VS Code extension-host tests.
+
 ## Next steps
 
 All phases are implemented. Recommended follow-ups:
 - Run the CI workflow on GitHub, and verify Docker Compose on a host with Docker.
 - Evaluate embedding providers and LLM narration on real repositories.
 - Re-measure HNSW on large real repositories before considering it as the default.
-- Add more languages.
+- Add further Tree-sitter languages such as Kotlin, Ruby, C and C++.
 
 Note: port 8000 may be occupied on this host; manual runs used `--port 8011`.
