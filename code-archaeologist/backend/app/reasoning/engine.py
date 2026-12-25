@@ -24,8 +24,11 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 from sqlalchemy.types import Text
 
-from app.analysis.relationships import find_symbols
+from app.analysis.relationships import find_symbols, range_history
+from app.config import get_settings
 from app.db.models import (
+    Commit,
+    CommitFile,
     EvidenceItem,
     File,
     FileContent,
@@ -37,9 +40,13 @@ from app.db.models import (
     Repository,
     Symbol,
 )
-from app.gitops.history import GitRepository
+from app.gitops.history import EMPTY_TREE, GitRepository
+from app.gitops.runner import GitError
+from app.ingestion.history_queries import commits_for_paths, path_history
+from app.ingestion.languages import CODE_LANGUAGES, detect_language
 from app.llm.providers import LLMClient, parse_json_object
 from app.logging_setup import get_logger
+from app.parsing.extract import parse_source
 from app.retrieval.search import _IDENT, SearchRequest, search
 from app.security.redaction import redact
 
@@ -87,6 +94,9 @@ class InvestigationRequest:
     symbol: str | None = None
     start_line: int | None = None
     end_line: int | None = None
+    commit_sha: str | None = None
+    branch: str | None = None
+    revision: dict[str, Any] | None = None
 
 
 @dataclass
@@ -197,20 +207,203 @@ def _infer_symbol(db: Session, repo_id: uuid.UUID, question: str) -> tuple[str |
     return None, None
 
 
+def _excerpt_from_text(path: str, language: str | None, content: str, start: int | None, end: int | None,
+                       commit_sha: str | None) -> dict | None:
+    lines = content.splitlines()
+    if not lines:
+        return None
+    s = max(1, start or 1)
+    e = min(len(lines), end or len(lines))
+    if s > len(lines):
+        return None
+    truncated = e - s + 1 > MAX_CODE_LINES
+    if truncated:
+        e = s + MAX_CODE_LINES - 1
+    return {"path": path, "language": language, "start_line": s, "end_line": e, "truncated": truncated,
+            "commit_sha": commit_sha, "code": redact("\n".join(lines[s - 1:e]))}
+
+
 def _code_excerpt(db: Session, repo: Repository, path: str, start: int | None, end: int | None) -> dict | None:
     row = db.execute(select(File.language, FileContent.content).join(
         FileContent, FileContent.content_hash == File.content_hash).where(
         File.repository_id == repo.id, File.path == path, File.is_deleted.is_(False))).first()
     if row is None:
         return None
-    lines = row.content.splitlines()
-    s = max(1, start or 1)
-    e = min(len(lines), end or len(lines))
-    truncated = e - s + 1 > MAX_CODE_LINES
-    if truncated:
-        e = s + MAX_CODE_LINES - 1
-    return {"path": path, "language": row.language, "start_line": s, "end_line": e, "truncated": truncated,
-            "commit_sha": repo.snapshot_commit_sha, "code": redact("\n".join(lines[s - 1:e]))}
+    return _excerpt_from_text(path, row.language, row.content, start, end, repo.snapshot_commit_sha)
+
+
+def _snapshot_file_text(db: Session, repo: Repository, path: str) -> str | None:
+    row = db.execute(select(FileContent.content).join(File, File.content_hash == FileContent.content_hash).where(
+        File.repository_id == repo.id, File.path == path, File.is_deleted.is_(False))).first()
+    return row[0] if row else None
+
+
+def _read_revision_file(git: GitRepository, sha: str, path: str) -> str | None:
+    return git.read_text_file(sha, path, get_settings().max_file_bytes)
+
+
+def _symbol_dict_from_parsed(path: str, language: str, parsed_symbol) -> dict[str, Any]:
+    return {"id": None, "name": parsed_symbol.name, "qualified_name": parsed_symbol.qualified_name,
+            "kind": parsed_symbol.kind, "path": path, "start_line": parsed_symbol.start_line,
+            "end_line": parsed_symbol.end_line, "stable_key": None, "language": language,
+            "signature": parsed_symbol.signature, "docstring": parsed_symbol.docstring}
+
+
+def _resolve_symbol_in_text(path: str, content: str, name: str | None, start: int | None,
+                            end: int | None) -> dict[str, Any] | None:
+    language = detect_language(path)
+    if language not in CODE_LANGUAGES:
+        return None
+    symbols = parse_source(language, content).symbols
+    if name:
+        exact = [s for s in symbols if name in (s.name, s.qualified_name)]
+        if start:
+            overlapping = [s for s in exact if s.start_line <= (end or start) and s.end_line >= start]
+            exact = overlapping or exact
+        return _symbol_dict_from_parsed(path, language, exact[0]) if exact else None
+    if start:
+        overlapping = [s for s in symbols if s.start_line <= (end or start) and s.end_line >= start]
+        if not overlapping:
+            return None
+        inner = min(overlapping, key=lambda s: (s.end_line - s.start_line, s.start_line))
+        return _symbol_dict_from_parsed(path, language, inner)
+    return None
+
+
+def _history_at_revision(db: Session, repo: Repository, git: GitRepository, sha: str, path: str,
+                         start: int | None, end: int | None) -> tuple[list[dict[str, Any]], str | None, list[str]]:
+    lineage = path_history(db, repo.id, path) or [path]
+    warnings: list[str] = []
+    introduced = None
+    if start:
+        h = range_history(db, repo, git, path, start, end or start, head=sha)
+        history, introduced = h["commits"], h["introduced_by"]
+        warnings.extend(h["warnings"])
+        order = {"modified_lines": 0, "last_touched_lines": 1, "modified_file": 2}
+        history.sort(key=lambda c: (min(order.get(r, 3) for r in c["reasons"]), -c["committed_at"].timestamp()))
+        return history, introduced, warnings
+    reachable = git.reachable(sha)
+    history = [{**r, "reasons": ["modified_file"]} for r in commits_for_paths(db, repo.id, lineage, limit=50)
+               if r["sha"] in reachable]
+    return history, introduced, warnings
+
+
+def _commit_history_item(db: Session, repo: Repository, git: GitRepository | None, sha: str) -> dict[str, Any] | None:
+    row = db.scalar(select(Commit).where(Commit.repository_id == repo.id, Commit.sha == sha))
+    if row is not None:
+        return {"sha": row.sha, "summary": row.summary, "author_name": row.author_name,
+                "committed_at": row.committed_at, "is_merge": row.is_merge, "reasons": ["requested_commit"],
+                "introduced_range": False}
+    if git is None:
+        return None
+    try:
+        rec = git.commit_record(sha)
+    except GitError:
+        return None
+    return {"sha": rec.sha, "summary": rec.summary, "author_name": rec.author_name,
+            "committed_at": rec.committed_at, "is_merge": rec.is_merge, "reasons": ["requested_commit"],
+            "introduced_range": False}
+
+
+def _commit_files(db: Session, repo: Repository, git: GitRepository | None, sha: str) -> list[str]:
+    row = db.scalar(select(Commit).where(Commit.repository_id == repo.id, Commit.sha == sha))
+    if row is not None:
+        files = db.scalars(select(CommitFile.path).where(CommitFile.commit_id == row.id).order_by(CommitFile.path))
+        return list(files)
+    if git is None:
+        return []
+    try:
+        rec = git.commit_record(sha)
+        parent = rec.parents[0] if rec.parents else EMPTY_TREE
+        return [c.path for c in git.diff_tree(parent, sha)]
+    except GitError:
+        return []
+
+
+def _ensure_commit_evidence(db: Session, repo: Repository, git: GitRepository | None, ev: _EvidenceSet,
+                            sha: str) -> _Evidence | None:
+    existing = next((e for e in ev.items if e.source_type == "commit" and e.source_key == sha), None)
+    if existing:
+        return existing
+    rows = _evidence_rows(db, repo.id, [("commit", sha)])
+    if rows:
+        return ev.add_row(rows[0])
+    item = _commit_history_item(db, repo, git, sha)
+    if item is None:
+        return None
+    message = item["summary"]
+    row = db.scalar(select(Commit).where(Commit.repository_id == repo.id, Commit.sha == sha))
+    if row is not None:
+        message = row.message
+    elif git is not None:
+        try:
+            message = git.commit_record(sha).message
+        except GitError:
+            pass
+    return ev.add(source_type="commit", source_key=sha, title=f"Commit {sha[:7]}: {redact(item['summary'])}",
+                  body=redact(message), occurred_at=item["committed_at"], link_class="target_history",
+                  meta={"author": item["author_name"]})
+
+
+def _result_allowed_at_revision(db: Session, repo: Repository, git: GitRepository, sha: str, row: EvidenceItem,
+                                reachable: set[str], file_cache: dict[str, str | None]) -> bool:
+    """Drop sources that did not exist yet at the investigation revision."""
+    if row.source_type == "commit":
+        return row.source_key in reachable
+    if row.source_type == "doc_chunk":
+        path = row.path
+        if not path:
+            return False
+        if path not in file_cache:
+            file_cache[path] = _read_revision_file(git, sha, path)
+        text = file_cache[path]
+        if text is None:
+            return False
+        snippet = (row.body or "")[:120].strip()
+        return not snippet or snippet in text or snippet in redact(text)
+    if row.source_type == "symbol":
+        path = row.path
+        if not path:
+            return False
+        if path not in file_cache:
+            file_cache[path] = _read_revision_file(git, sha, path)
+        current = file_cache[path]
+        snapshot = _snapshot_file_text(db, repo, path)
+        return current is not None and snapshot is not None and current == snapshot
+    if row.source_type == "pull_request":
+        try:
+            number = int(row.source_key)
+        except ValueError:
+            return False
+        shas = [s for (s,) in db.execute(select(PrCommit.sha).where(
+            PrCommit.repository_id == repo.id, PrCommit.pr_number == number))]
+        return any(s in reachable for s in shas)
+    if row.source_type == "issue":
+        try:
+            number = int(row.source_key)
+        except ValueError:
+            return False
+        links = db.scalars(select(IssueLink).where(IssueLink.repository_id == repo.id,
+                                                   IssueLink.issue_number == number)).all()
+        for link in links:
+            if link.source_type == "commit" and link.source_ref in reachable:
+                return True
+            if link.source_type == "pull_request":
+                pr_shas = [s for (s,) in db.execute(select(PrCommit.sha).where(
+                    PrCommit.repository_id == repo.id, PrCommit.pr_number == int(link.source_ref)))]
+                if any(s in reachable for s in pr_shas):
+                    return True
+        return False
+    if row.source_type == "comment":
+        parent = (row.meta or {}).get("parent_number")
+        parent_type = (row.meta or {}).get("parent_type")
+        if parent is None:
+            return False
+        kind = "pull_request" if parent_type == "pull_request" else "issue"
+        proxy = EvidenceItem(repository_id=repo.id, source_type=kind, source_key=str(parent), title="",
+                             body="", content_hash="")
+        return _result_allowed_at_revision(db, repo, git, sha, proxy, reachable, file_cache)
+    return True
 
 
 def _github_status(db: Session, repo: Repository) -> str:
@@ -225,7 +418,10 @@ def build_investigation(db: Session, repo: Repository, git: GitRepository | None
     t0 = time.perf_counter()
     notes: list[str] = []
     symbol, file_path = req.symbol, req.file_path
-    if not symbol and not file_path:
+    revision = req.revision
+    commit_subject = bool(req.commit_sha) and not req.symbol and not req.file_path and req.start_line is None
+    scoped = bool(revision) and not revision.get("matches_snapshot")
+    if not commit_subject and not symbol and not file_path:
         symbol, file_path = _infer_symbol(db, repo.id, req.question)
         if symbol:
             notes.append(f"Target inferred from the question: symbol '{symbol}' in {file_path}.")
@@ -233,15 +429,75 @@ def build_investigation(db: Session, repo: Repository, git: GitRepository | None
     sr = search(db, repo, git, SearchRequest(query=req.question, file_path=file_path, symbol=symbol,
                                              start_line=req.start_line, end_line=req.end_line,
                                              limit=MAX_SEARCH_EVIDENCE))
-    target = sr["target"]
+    target = dict(sr["target"])
     warnings = list(dict.fromkeys(notes + sr["warnings"]))
     ev = _EvidenceSet()
+    revision_text: str | None = None
 
-    # 1. Current implementation (deterministic, from the indexed snapshot).
+    if commit_subject and req.commit_sha:
+        target.update(path=None, start_line=None, end_line=None, symbol=None, path_history=[],
+                      file_exists=None, introduced_by=None, history=[], commit=req.commit_sha)
+        item = _commit_history_item(db, repo, git, req.commit_sha)
+        if item is None:
+            warnings.append(f"Commit {req.commit_sha[:7]} could not be read.")
+        else:
+            target["history"] = [item]
+        notes.append(f"Investigation started from commit {req.commit_sha[:7]}.")
+    elif scoped:
+        if git is None or not req.commit_sha:
+            warnings.append("Git working copy unavailable; the investigation stayed on the indexed snapshot.")
+            scoped = False
+        else:
+            sha = req.commit_sha
+            path = target.get("path") or file_path
+            if path:
+                revision_text = _read_revision_file(git, sha, path)
+                target["path"] = path
+                target["file_exists"] = revision_text is not None
+                target["path_history"] = path_history(db, repo.id, path) or [path]
+                if revision_text is None:
+                    warnings.append(f"'{path}' is not present at commit {sha[:7]}.")
+                    target["symbol"] = None
+                    target["history"] = []
+                    target["introduced_by"] = None
+                else:
+                    snapshot_text = _snapshot_file_text(db, repo, path)
+                    if snapshot_text != revision_text or not target.get("symbol") or not target["symbol"].get("id"):
+                        resolved = _resolve_symbol_in_text(path, revision_text, symbol or req.symbol,
+                                                           req.start_line or target.get("start_line"),
+                                                           req.end_line or target.get("end_line"))
+                        if (symbol or req.symbol) and resolved is None:
+                            warnings.append(f"symbol '{symbol or req.symbol}' was not found at commit {sha[:7]}")
+                        target["symbol"] = resolved
+                        if resolved and not req.start_line:
+                            target["start_line"], target["end_line"] = resolved["start_line"], resolved["end_line"]
+                    history, introduced, hist_warnings = _history_at_revision(
+                        db, repo, git, sha, path, target.get("start_line"), target.get("end_line"))
+                    target["history"], target["introduced_by"] = history, introduced
+                    warnings.extend(hist_warnings)
+            elif path is None:
+                reachable_now = git.reachable(sha)
+                target["history"] = [h for h in target.get("history", []) if h["sha"] in reachable_now]
+            notes.append(f"Investigation scoped to commit {sha[:7]}"
+                         + (f" on branch {req.branch}" if req.branch else "")
+                         + f"; the indexed snapshot is {(repo.snapshot_commit_sha or '')[:7]}.")
+    if revision:
+        target["commit"] = revision["commit_sha"]
+        target["branch"] = revision.get("branch")
+        warnings = list(dict.fromkeys(notes + [w for w in warnings if w not in notes]))
+
+    # 1. Current implementation (from the indexed snapshot, or from the requested revision).
     code = None
-    sym_row = db.get(Symbol, target["symbol"]["id"]) if target.get("symbol") else None
+    sym_row = None
+    if target.get("symbol") and target["symbol"].get("id"):
+        sym_row = db.get(Symbol, target["symbol"]["id"])
     if target.get("path") and target.get("file_exists"):
-        code = _code_excerpt(db, repo, target["path"], target.get("start_line"), target.get("end_line"))
+        if scoped and revision_text is not None:
+            language = (target.get("symbol") or {}).get("language") or detect_language(target["path"])
+            code = _excerpt_from_text(target["path"], language, revision_text, target.get("start_line"),
+                                      target.get("end_line"), req.commit_sha)
+        else:
+            code = _code_excerpt(db, repo, target["path"], target.get("start_line"), target.get("end_line"))
     code_ev = None
     if code:
         code_ev = ev.add(source_type="code", source_key=f"{code['path']}:{code['start_line']}-{code['end_line']}",
@@ -253,13 +509,22 @@ def build_investigation(db: Session, repo: Repository, git: GitRepository | None
     # 2. Retrieved evidence, in fused rank order.
     rows = {r.id: r for r in db.scalars(select(EvidenceItem).where(
         EvidenceItem.id.in_([r["evidence_id"] for r in sr["results"]])))} if sr["results"] else {}
+    reachable = git.reachable(req.commit_sha) if (scoped or commit_subject) and git and req.commit_sha else None
+    file_cache: dict[str, str | None] = {}
     for r in sr["results"]:
-        if (row := rows.get(r["evidence_id"])) is not None:
-            ev.add_row(row, rank=r["rank"], relations=r["relations"])
+        row = rows.get(r["evidence_id"])
+        if row is None:
+            continue
+        if reachable is not None and git is not None and req.commit_sha and not _result_allowed_at_revision(
+                db, repo, git, req.commit_sha, row, reachable, file_cache):
+            continue
+        ev.add_row(row, rank=r["rank"], relations=r["relations"])
 
     # 3. Ensure the full target history and its explicit/inferred links are present.
     history = target.get("history", [])[:MAX_HISTORY]
     shas = [h["sha"] for h in history]
+    if commit_subject and req.commit_sha:
+        _ensure_commit_evidence(db, repo, git, ev, req.commit_sha)
     pr_links, issue_links, prs, issues = _links(db, repo.id, shas)
     needed = ([("commit", s) for s in shas] + [("pull_request", str(n)) for n in prs]
               + [("issue", str(n)) for n in issues])
@@ -320,7 +585,7 @@ def build_investigation(db: Session, repo: Repository, git: GitRepository | None
                         "untrusted data and excluded from rationale extraction.")
 
     # 6. Confidence (deterministic; an LLM can never raise it).
-    has_target = bool(target.get("path") or target.get("symbol"))
+    has_target = bool(target.get("path") or target.get("symbol") or (commit_subject and target.get("commit")))
     if documented and has_target:
         confidence = ("explicitly_documented",
                       "A source tied to this code's history states a reason that addresses the question.")
@@ -337,7 +602,10 @@ def build_investigation(db: Session, repo: Repository, git: GitRepository | None
 
     gh = _github_status(db, repo)
     unknowns = _unknowns(target, history, changes, confidence[0], gh, documented)
-    explanation = _deterministic_explanation(target, code_ev, sym_row, changes, documented, change_rationale,
+    sym_view = sym_row
+    if sym_view is None and target.get("symbol"):
+        sym_view = type("SymView", (), {**target["symbol"], "docstring": target["symbol"].get("docstring")})()
+    explanation = _deterministic_explanation(target, code_ev, sym_view, changes, documented, change_rationale,
                                              possible, confidence[0], ev)
     cited = {c for claim in explanation for c in claim["citations"]}
     related = [{"citation": e.id, "title": e.title, "source_type": e.source_type, "url": e.url,
@@ -347,14 +615,19 @@ def build_investigation(db: Session, repo: Repository, git: GitRepository | None
         "question": req.question,
         "repository_id": str(repo.id),
         "target": {k: target.get(k) for k in ("path", "start_line", "end_line", "symbol", "path_history",
-                                              "file_exists", "introduced_by")},
+                                              "file_exists", "introduced_by", "commit", "branch")},
+        "revision": revision or {
+            "commit_sha": repo.snapshot_commit_sha, "branch": repo.snapshot_branch,
+            "requested_commit": None, "requested_branch": None,
+            "snapshot_commit_sha": repo.snapshot_commit_sha, "matches_snapshot": True,
+        },
         "current_implementation": {
-            "summary": _implementation_summary(target, sym_row, code),
+            "summary": _implementation_summary(target, sym_view, code, commit_files=(
+                _commit_files(db, repo, git, req.commit_sha) if commit_subject and req.commit_sha else None),
+                scoped=scoped),
             "code": code,
-            "symbol": ({"qualified_name": sym_row.qualified_name, "kind": sym_row.kind, "signature":
-                        redact(sym_row.signature), "docstring": redact(sym_row.docstring or "") or None,
-                        "language": sym_row.language} if sym_row else None),
-            "citations": [code_ev.id] if code_ev else [],
+            "symbol": _public_symbol(sym_row, target.get("symbol")),
+            "citations": _implementation_citations(code_ev, ev, req.commit_sha, commit_subject),
         },
         "historical_changes": changes,
         "documented_rationale": documented,
@@ -576,7 +849,36 @@ def _evidence_rows(db: Session, repo_id: uuid.UUID, keys: list[tuple[str, str]])
     return out
 
 
-def _implementation_summary(target: dict, sym: Symbol | None, code: dict | None) -> str:
+def _public_symbol(sym_row: Symbol | None, target_symbol: dict | None) -> dict[str, Any] | None:
+    if sym_row is not None:
+        return {"qualified_name": sym_row.qualified_name, "kind": sym_row.kind, "signature":
+                redact(sym_row.signature), "docstring": redact(sym_row.docstring or "") or None,
+                "language": sym_row.language}
+    if target_symbol and target_symbol.get("qualified_name"):
+        return {"qualified_name": target_symbol["qualified_name"], "kind": target_symbol.get("kind"),
+                "signature": redact(target_symbol.get("signature") or ""),
+                "docstring": redact(target_symbol.get("docstring") or "") or None,
+                "language": target_symbol.get("language")}
+    return None
+
+
+def _implementation_citations(code_ev: _Evidence | None, ev: _EvidenceSet, commit_sha: str | None,
+                              commit_subject: bool) -> list[str]:
+    if code_ev is not None:
+        return [code_ev.id]
+    if commit_subject and commit_sha:
+        commit_ev = next((e for e in ev.items if e.source_type == "commit" and e.source_key == commit_sha), None)
+        return [commit_ev.id] if commit_ev else []
+    return []
+
+
+def _implementation_summary(target: dict, sym: Any, code: dict | None,
+                            commit_files: list[str] | None = None, scoped: bool = False) -> str:
+    if commit_files is not None and target.get("commit") and not target.get("path"):
+        sha = target["commit"]
+        files = ", ".join(f"`{p}`" for p in commit_files[:8]) or "no recorded files"
+        extra = f" and {len(commit_files) - 8} more" if len(commit_files) > 8 else ""
+        return f"Commit `{sha[:7]}` changed {files}{extra}."
     if sym is not None:
         parts = [f"`{sym.qualified_name}` is a {sym.language} {sym.kind} in `{sym.path}` "
                  f"(lines {sym.start_line}–{sym.end_line})."]
@@ -590,8 +892,10 @@ def _implementation_summary(target: dict, sym: Symbol | None, code: dict | None)
                 parts.append("Inline comments: " + " | ".join(f"“{c[:200]}”" for c in comments[:4]) + ".")
         return " ".join(parts)
     if code:
+        at = (f" at commit {code['commit_sha'][:7]}" if scoped and code.get("commit_sha")
+              else " at the indexed snapshot")
         return (f"`{code['path']}` ({code['language'] or 'unknown language'}), lines {code['start_line']}–"
-                f"{code['end_line']} at the indexed snapshot.")
+                f"{code['end_line']}{at}.")
     if target.get("path"):
         return f"`{target['path']}` is not present in the indexed snapshot; only its history is available."
     return "No specific code target was given or inferred; results are based on repository-wide search."
@@ -605,6 +909,11 @@ def _deterministic_explanation(target: dict, code_ev: _Evidence | None, sym: Sym
         what = f"`{sym.qualified_name}` ({sym.kind})" if sym else f"`{code_ev.path}`"
         claims.append({"kind": "fact", "text": f"The current implementation of {what} is in `{code_ev.path}` lines "
                        f"{code_ev.start_line}–{code_ev.end_line}.", "citations": [code_ev.id]})
+    elif target.get("commit") and not target.get("path"):
+        commit_ev = next((e for e in ev.items if e.source_type == "commit" and e.source_key == target["commit"]), None)
+        if commit_ev is not None:
+            claims.append({"kind": "fact", "text": f"Commit {target['commit'][:7]} (“{commit_ev.title}”) is the "
+                           "starting point of this investigation.", "citations": [commit_ev.id]})
     intro = next((c for c in changes if c["introduced_target"] and c["citation"]), None)
     if intro:
         claims.append({"kind": "fact", "text": f"It was introduced by commit {intro['short_sha']} "
@@ -678,7 +987,7 @@ def _date(d: Any) -> str:
 def _unknowns(target: dict, history: list[dict], changes: list[dict], confidence: str, gh: str,
               documented: list[dict]) -> list[str]:
     out = []
-    if not target.get("path") and not target.get("symbol"):
+    if not target.get("path") and not target.get("symbol") and not target.get("commit"):
         out.append("No file or symbol was specified or inferred, so evidence could not be tied to specific code.")
     elif not history:
         out.append("No commits touching the target were found in the indexed history.")

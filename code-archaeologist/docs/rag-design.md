@@ -101,7 +101,9 @@ ranking decision can be explained and is unit-tested (`tests/test_search.py`).
 ## 4. Investigation (`app/reasoning/engine.py`, ADR 0004)
 
 1. **Target.** Use the given file, symbol and lines. Otherwise infer a symbol from identifiers in
-   the question (this is reported in `warnings`).
+   the question (this is reported in `warnings`). An optional `commit` or `branch` selects the
+   revision: code and history are read there, and evidence from later commits is omitted. A commit
+   with no file or symbol is itself the subject. With neither field, the indexed snapshot is used.
 2. **Evidence set.** It combines:
    - the current code excerpt (`E1`);
    - the search results in fused order;

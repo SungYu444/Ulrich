@@ -41,7 +41,7 @@ def find_symbols(db: Session, repository_id: uuid.UUID, name: str, path: str | N
 
 
 def range_history(db: Session, repo: Repository, git: GitRepository | None, path: str, start: int, end: int,
-                  max_commits: int = 50) -> dict[str, Any]:
+                  max_commits: int = 50, head: str | None = None) -> dict[str, Any]:
     """Commits relevant to a line range, each with explicit reasons.
 
     Reasons (strongest first):
@@ -54,7 +54,16 @@ def range_history(db: Session, repo: Repository, git: GitRepository | None, path
     blame_lines: dict[str, int] = {}
     warnings: list[str] = []
     introduced: str | None = None
-    head = repo.snapshot_commit_sha
+    # Only an explicit investigation revision restricts history. The default snapshot path
+    # stays unchanged, including commits recorded from other indexed branches.
+    scoped = head is not None
+    head = head or repo.snapshot_commit_sha
+    reachable: set[str] | None = None
+    if scoped and git is not None and head:
+        try:
+            reachable = git.reachable(head)
+        except GitError:
+            reachable = None
     if git is not None and head:
         try:
             line_shas = git.line_history(head, path, start, end, max_count=max_commits)
@@ -74,12 +83,16 @@ def range_history(db: Session, repo: Repository, git: GitRepository | None, path
         warnings.append("repository working copy unavailable; using stored file history only")
 
     for row in commits_for_paths(db, repo.id, lineage, limit=max_commits):
+        if reachable is not None and row["sha"] not in reachable:
+            continue
         reasons.setdefault(row["sha"], []).append("modified_file")
 
     commits = {c.sha: c for c in db.scalars(select(Commit).where(
         Commit.repository_id == repo.id, Commit.sha.in_(list(reasons))))}
     items = []
     for sha, why in reasons.items():
+        if reachable is not None and sha not in reachable:
+            continue
         c = commits.get(sha)
         if c is None:  # e.g. blame boundary commit outside the indexed range
             continue

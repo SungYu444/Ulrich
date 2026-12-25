@@ -207,8 +207,9 @@ keeps documented and undocumented reasons apart, not that it matches a general b
   cited source. The deterministic narrator remains the default. See `docs/evaluation.md`.
 - **Rationale detection** is deterministic and conservative. Reasons phrased in different words
   from the question may be classified as *weak inference* or *unknown*, rather than as documented.
-- **Investigation scope.** Investigations always use the indexed branch head; a specific commit or
-  branch cannot yet be chosen as input.
+- **Investigation scope.** A commit or branch can be chosen as input. Symbols, documentation and
+  search still come from the indexed snapshot; when the chosen revision differs, code and history
+  are read at that revision and sources that did not exist yet are omitted.
 - **GitHub coverage.** GitHub links created only through the UI (no text reference) are not
   captured, and PR commit lists are capped at 250 by GitHub's API.
 - **Docker Compose** files are provided but have not been verified (the development host had no
@@ -224,10 +225,9 @@ keeps documented and undocumented reasons apart, not that it matches a general b
 1. Evaluate embedding providers and LLM narration on real repositories, with a larger labelled
    question set. Fixture results for embeddings and narration are in `docs/evaluation.md`.
 2. Add an HNSW index for vector search on large repositories.
-3. Allow an explicit commit or branch as investigation input.
-4. Add Tree-sitter grammars for Java, Rust, C# and others, through the existing parser interface.
-5. Add syntax highlighting in the code browser.
-6. Verify Docker Compose and CI on a Docker-enabled host.
+3. Add Tree-sitter grammars for Java, Rust, C# and others, through the existing parser interface.
+4. Add syntax highlighting in the code browser.
+5. Verify Docker Compose and CI on a Docker-enabled host.
 
 ## Running the tests
 
