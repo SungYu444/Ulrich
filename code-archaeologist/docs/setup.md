@@ -96,12 +96,13 @@ steps work against the API; see `docs/api.md`.
 | Feature | Configuration |
 |---|---|
 | GitHub PRs, issues and reviews | Set `GITHUB_TOKEN` to a fine-grained, read-only token (Metadata, Contents, Pull requests and Issues: *read*). Set `github_owner` and `github_repo` on the repository (on registration, in Repository settings, or via `PATCH`). Then click **Sync (incremental)** in Repository settings. Without a token, public repositories are limited to GitHub's unauthenticated rate limit. |
-| Local semantic embeddings | `uv sync --extra fastembed`, then `EMBEDDING_PROVIDER=fastembed`. Model weights are downloaded once from Hugging Face. |
-| Ollama narration or embeddings | `LLM_PROVIDER=ollama`, `LLM_MODEL=llama3.1` and `OLLAMA_BASE_URL=http://localhost:11434`; for embeddings, `EMBEDDING_PROVIDER=ollama`. |
+| Local semantic embeddings | `uv sync --extra fastembed`, then `EMBEDDING_PROVIDER=fastembed`. Model weights are downloaded once from Hugging Face. Hash remains the default. |
+| Ollama narration or embeddings | `LLM_PROVIDER=ollama`, `LLM_MODEL=llama3.1` and `OLLAMA_BASE_URL=http://localhost:11434`; for embeddings, `EMBEDDING_PROVIDER=ollama` and `EMBEDDING_MODEL` set to an installed Ollama embedding model such as `all-minilm`. The default `EMBEDDING_MODEL` is a fastembed Hugging Face id and Ollama rejects it. |
 | OpenAI-compatible LLM | `LLM_PROVIDER=openai_compatible`, `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`. Cloud use additionally requires `ALLOW_CLOUD_LLM=true`, plus `allow_cloud_llm` on both the repository and the request. |
 
-LLM narration is optional, and the deterministic narrator is the default. Neither fastembed nor an
-LLM narrator has been evaluated yet (`docs/evaluation.md`).
+LLM narration is optional, and the deterministic narrator is the default. Embedding providers were
+compared on the fixture (`docs/evaluation.md`); hash remains the default. The LLM narrator has not
+been evaluated yet.
 
 ## B. Docker Compose (unverified)
 
@@ -139,7 +140,7 @@ Every setting comes from `backend/app/config.py` and can be set in the environme
 | `RUN_WORKER_IN_PROCESS` | `true` | Run the job worker as a thread in the API process. |
 | `WORKER_POLL_SECONDS` / `JOB_STALE_SECONDS` / `JOB_MAX_ATTEMPTS` | `1.0` / `900` / `3` | Job queue tuning. |
 | `EMBEDDING_PROVIDER` | `hash` | `hash` (offline, lexical), `fastembed`, `ollama` or `none`. |
-| `EMBEDDING_MODEL` | `BAAI/bge-small-en-v1.5` | Model for fastembed or ollama. |
+| `EMBEDDING_MODEL` | `BAAI/bge-small-en-v1.5` | Model for fastembed (Hugging Face id) or Ollama (Ollama model name, for example `all-minilm`). |
 | `LLM_PROVIDER` | `none` | `none`, `ollama` or `openai_compatible`. |
 | `LLM_MODEL` / `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_TIMEOUT_SECONDS` | `llama3.1` / unset / unset / `120` | LLM narrator settings. |
 | `ALLOW_CLOUD_LLM` | `false` | Global gate before any repository text may leave the host. |
@@ -168,4 +169,6 @@ npm run e2e
 # Retrieval and explanation evaluation against a running backend:
 cd ../backend
 uv run python ../scripts/run_evaluation.py --base-url http://127.0.0.1:8000
+# Embedding-provider comparison (same DATABASE_URL as the backend):
+uv run python ../scripts/evaluate_embeddings.py --base-url http://127.0.0.1:8000
 ```

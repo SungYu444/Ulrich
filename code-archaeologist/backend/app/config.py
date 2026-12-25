@@ -50,6 +50,7 @@ class Settings(BaseSettings):
 
     # Embeddings / LLM
     embedding_provider: Literal["hash", "fastembed", "ollama", "none"] = "hash"
+    # fastembed: Hugging Face id. ollama: Ollama model name such as all-minilm.
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     llm_provider: Literal["none", "ollama", "openai_compatible"] = "none"
     llm_model: str = "llama3.1"

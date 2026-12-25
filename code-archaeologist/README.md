@@ -199,9 +199,9 @@ keeps documented and undocumented reasons apart, not that it matches a general b
 ## Limitations
 
 - **Embeddings.** The default embeddings are a local *hashing* model. They are lexical rather than
-  semantic, so vector search adds little beyond keyword search. `fastembed` and Ollama embeddings
-  are supported, but their effect on quality has not been measured. There is no ANN index yet;
-  vector search is exact.
+  semantic. On the fixture, `fastembed` and Ollama (`all-minilm`) improve untargeted paraphrase
+  retrieval; targeted recall@10 is already 1.0 with hash, so hash remains the default. There is no
+  ANN index yet; vector search is exact. See `docs/evaluation.md`.
 - **LLM narration** is implemented and its guardrails are tested, but its answer quality has not
   been evaluated against real models.
 - **Rationale detection** is deterministic and conservative. Reasons phrased in different words
@@ -220,8 +220,8 @@ keeps documented and undocumented reasons apart, not that it matches a general b
 
 ## Roadmap
 
-1. Evaluate `fastembed` and Ollama embeddings and LLM narration on real repositories, with a
-   larger labelled question set.
+1. Evaluate embedding providers and LLM narration on real repositories, with a larger labelled
+   question set. Fixture results for hash, fastembed and Ollama are in `docs/evaluation.md`.
 2. Add an HNSW index for vector search on large repositories.
 3. Allow an explicit commit or branch as investigation input.
 4. Add Tree-sitter grammars for Java, Rust, C# and others, through the existing parser interface.

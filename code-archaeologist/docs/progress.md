@@ -215,7 +215,7 @@ The full suite passes 84 tests and `ruff` is clean.
 - Lower ranks still contain some noise, such as dependency-bump PRs.
 
 **Known limitations**
-- Hash embeddings are not semantic.
+- Hash embeddings are not semantic. A later comparison is in **Embedding provider evaluation**.
 - There is no ANN index (the vector dimension is unfixed), so vector search is an exact scan per
   repository.
 - Symbol evidence holds the signature and docstring only, so module constants are found through
@@ -434,7 +434,8 @@ Real itsdangerous cold index: 677 commits in 2.7 s server time.
 
 **Known limitations**
 - The dataset covers only the fixture. The itsdangerous run measures indexing and latency, not quality.
-- fastembed and the LLM narrator were not evaluated.
+- The LLM narrator was not evaluated. Embedding providers were compared later; see
+  **Embedding provider evaluation**.
 
 ## Phase 11 — Security and privacy — Verified
 
@@ -534,11 +535,37 @@ instruction).
 **Not automated.** Clicking links inside the webview, because the webview DOM is not reachable
 from the extension host. The URL allowlist and the generated links are unit-tested.
 
+## Embedding provider evaluation — Verified (fixture; 2026-12-25)
+
+Compared `hash`, `fastembed` (`BAAI/bge-small-en-v1.5`) and Ollama (`all-minilm`) on the
+deterministic fixture. Hash remains the default. Full tables are in `docs/evaluation.md`.
+
+**Measured on this Linux host** (Python 3.12.16, embedded PostgreSQL, CPU):
+
+- Targeted 22-question hybrid search: recall@10 = 1.0 for all three. Recall@5 was 0.864 (hash),
+  0.864 (fastembed) and 0.886 (Ollama). Search p50 was 24.5 / 32.9 / 39.4 ms.
+- Untargeted paraphrase vector search: hash recall@1 = 0.0 and recall@10 = 0.583; fastembed and
+  Ollama both reached recall@10 = 1.0. Ollama paraphrase vector recall@1 was 0.583; fastembed 0.417.
+- Query embed p50: hash 0.1 ms, fastembed 6.6 ms, Ollama 13.1 ms.
+- Extra cost: fastembed added about 180 MB to the venv plus a 65 MB model cache. Ollama needed a
+  2.6 GB runtime. Hash needs no download.
+
+**Ollama in this environment.** The server was installed and reachable on `127.0.0.1:11434`.
+`ollama pull all-minilm` and `ollama pull nomic-embed-text` failed because the registry redirected
+to a non-public CDN address. Embeddings were measured after importing a Hugging Face MiniLM GGUF
+with `ollama create`. The default `EMBEDDING_MODEL=BAAI/bge-small-en-v1.5` returns 404 from Ollama;
+the client now reports that as `embedding_unavailable`.
+
+**Not verified:** official Ollama library pulls, `nomic-embed-text`, real-repository quality, GPU,
+and LLM narration.
+
+Harness: `scripts/evaluate_embeddings.py` and `tests/evaluation/embedding_queries.json`.
+
 ## Next steps
 
 All phases are implemented. Recommended follow-ups:
 - Run the CI workflow on GitHub, and verify Docker Compose on a host with Docker.
-- Evaluate `fastembed` and Ollama embeddings and LLM narration on real repositories.
+- Evaluate embedding providers and LLM narration on real repositories.
 - Add a commit or branch investigation input, an HNSW index and more languages.
 
 Note: port 8000 may be occupied on this host; manual runs used `--port 8011`.

@@ -62,8 +62,8 @@ and content hash.
 | Provider | Nature | Data egress |
 |---|---|---|
 | `hash` (default) | Deterministic feature hashing of words, identifier sub-words (snake_case and camelCase split) and bigrams into 384 dimensions. **Lexical, not semantic.** It exists so the vector path works offline with no downloads. | none |
-| `fastembed` | Local ONNX model (`BAAI/bge-small-en-v1.5`). | model download only |
-| `ollama` | Local `/api/embed`; a non-loopback URL needs `ALLOW_CLOUD_LLM`. | to the Ollama host |
+| `fastembed` | Local ONNX model (`BAAI/bge-small-en-v1.5`). Optional semantic upgrade; see `docs/evaluation.md`. | model download only |
+| `ollama` | Local `/api/embed`; a non-loopback URL needs `ALLOW_CLOUD_LLM`. Set `EMBEDDING_MODEL` to an Ollama embedding model such as `all-minilm`. | to the Ollama host |
 | `none` | Disables the vector generator. | none |
 
 There is no ANN index (HNSW or IVFFlat) yet. Vector search is an exact scan restricted to rows
@@ -183,8 +183,9 @@ deterministic fixture. The latest run:
 - Relevance and rationale detection are lexical. A reason phrased with synonyms ("decorator"
   where the question says "middleware") can be classified lower than it deserves. This is a
   deliberate, conservative failure mode.
-- Hash embeddings add lexical recall, not semantics. fastembed is supported but has not been
-  evaluated.
+- Hash embeddings add lexical recall, not semantics. On the fixture, fastembed and Ollama
+  (`all-minilm`) improve untargeted paraphrase retrieval; targeted recall@10 stays 1.0 with hash.
+  Hash remains the default. See `docs/evaluation.md`.
 - Historical-proximity boosts can lift unrelated PRs that are close in time, such as dependency
   bumps.
 - Quality was measured only on a small synthetic fixture. Real repositories were measured for

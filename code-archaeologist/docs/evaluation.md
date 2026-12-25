@@ -112,8 +112,8 @@ No relevance labels exist for itsdangerous, so it reports no quality metrics.
   generalises to arbitrary repositories.
 - **Search recall@1 is low (0.34)** because most questions list two or three relevant sources. Several
   sources tie under reciprocal rank fusion, and only one can rank first. Recall@10 is 1.0.
-- Hash embeddings are lexical, not semantic. Running with `EMBEDDING_PROVIDER=fastembed` (a local model)
-  should improve paraphrased questions, but that configuration has **not** been measured here.
+- Hash embeddings are lexical, not semantic. A later comparison of hash, fastembed and Ollama is in
+  **Embedding provider comparison** below.
 - The LLM narrator was not evaluated, because no LLM is available on the measurement host. The
   deterministic narrator is what was measured.
 - Latency includes HTTP, JSON encoding, and the embedded PostgreSQL on a developer laptop. The fixture and
@@ -133,7 +133,87 @@ uv run uvicorn app.main:create_app --factory --port 8000
 # Terminal 2
 cd backend
 uv run python ../scripts/run_evaluation.py --base-url http://127.0.0.1:8000
+
+# Embedding-provider comparison. Set EMBEDDING_PROVIDER (and EMBEDDING_MODEL for Ollama)
+# on the backend and in this shell, and point DATABASE_URL at the same database.
+uv run python ../scripts/evaluate_embeddings.py --base-url http://127.0.0.1:8000
 ```
 
 The script prints the Markdown table above, and writes per-question detail (ranks, cited evidence, and any
 unsupported claim text) to `eval-results/`.
+
+## Embedding provider comparison
+
+Measured on 2026-12-25 on Linux 6.12, Python 3.12.16, embedded PostgreSQL, CPU only. Hash stayed the
+default. fastembed used `BAAI/bge-small-en-v1.5`. Ollama used `all-minilm` (384 dimensions). The
+Ollama library pull failed in this environment (`ollama pull` redirected to a non-public CDN address),
+so the MiniLM weights were imported from a Hugging Face GGUF (`all-MiniLM-L6-v2-Q4_K_M`, 21 MB) with
+`ollama create`. Official `all-minilm` / `nomic-embed-text` pulls were not measured.
+
+The comparison uses two query sets on the same fixture:
+
+- The existing 22 targeted questions (`scripts/run_evaluation.py`).
+- Ten untargeted queries in `tests/evaluation/embedding_queries.json`: four lexical queries that share
+  tokens with the gold source, and six paraphrases that avoid those tokens. Hybrid search is the
+  product path. Vector-only ranking is cosine over the stored evidence embeddings, so it isolates the
+  embedder.
+
+Reproduce the untargeted comparison with `scripts/evaluate_embeddings.py` against a backend whose
+`EMBEDDING_PROVIDER` matches the process environment, and with `DATABASE_URL` pointing at the same
+database.
+
+### Targeted 22-question hybrid search
+
+| Provider | Recall@1 | Recall@5 | Recall@10 | MRR | Search p50 / p95 (ms) | Full index wall / server (s) |
+|---|---|---|---|---|---|---|
+| hash | 0.341 | 0.864 | 1.0 | 0.679 | 24.5 / 30.9 | 0.774 / 0.167 |
+| fastembed | 0.295 | 0.864 | 1.0 | 0.646 | 32.9 / 42.5 | 2.355 / 1.601 |
+| ollama (`all-minilm`) | 0.341 | 0.886 | 1.0 | 0.676 | 39.4 / 60.6 | 1.297 / 0.479 |
+
+Citation validity, rationale precision, unsupported-claim rate, confidence accuracy and forbidden-text
+hits stayed 1.0 / 1.0 / 0.0 / 1.0 / 0 on all three runs. Targeted recall@10 was already 1.0 with hash
+embeddings, so the semantic models did not change the product-path ceiling on this fixture.
+
+### Untargeted embedding queries
+
+| Provider | Hybrid R@5 / R@10 / MRR | Hybrid paraphrase R@5 | Vector R@5 / R@10 / MRR | Vector paraphrase R@1 / R@10 |
+|---|---|---|---|---|
+| hash | 0.65 / 0.90 / 0.696 | 0.417 | 0.65 / 0.75 / 0.495 | 0.0 / 0.583 |
+| fastembed | 0.80 / 0.95 / 0.724 | 0.667 | 0.90 / 1.0 / 0.703 | 0.417 / 1.0 |
+| ollama (`all-minilm`) | 0.95 / 0.95 / 0.720 | 0.917 | 0.90 / 1.0 / 0.817 | 0.583 / 1.0 |
+
+On paraphrases, hash vector search never ranked a gold source first. Both semantic models put every
+paraphrase gold source in the top 10 of vector-only ranking. Hybrid fusion still missed some
+paraphrases: P1 ("unauthenticated caller download every stored note") ranked outside the top 5 for
+hash and fastembed.
+
+### Latency, size, install, offline
+
+| | hash | fastembed | Ollama |
+|---|---|---|---|
+| Query embed p50 / p95 | 0.1 / 0.1 ms | 6.6 / 8.4 ms | 13.1 / 17.9 ms |
+| Batch of 32 texts | 2.0 ms | 129.9 ms | 164.1 ms |
+| Extra install | none | `uv sync --extra fastembed` (0.514 s here); venv 141 MB → 321 MB | Ollama 0.40.26 runtime; `/usr/local/lib/ollama` 2.6 GB plus 51 MB binary |
+| Model size | none | `/tmp/fastembed_cache` 65 MB after first load (1.491 s) | imported MiniLM GGUF 21 MB |
+| Offline after install | yes, no download | yes, after the first Hugging Face download | yes, after the model is present locally |
+| Extra process | no | no | yes (`ollama serve`) |
+
+Hash needs no network. Cached fastembed produced a 384-d vector inside a network namespace. Local
+Ollama embed also returned 384 dimensions.
+
+### What was not verified
+
+- Official `ollama pull all-minilm` and `ollama pull nomic-embed-text` (CDN redirect blocked here).
+- Other Ollama embedding models, including 768-d `nomic-embed-text`.
+- Real repositories such as `pallets/itsdangerous` under fastembed or Ollama.
+- GPU inference.
+- LLM narration.
+
+### Recommendation
+
+Keep `EMBEDDING_PROVIDER=hash` as the default. On the targeted fixture questions the three providers
+tie at recall@10 = 1.0, and hash is the fastest option with no download. Use `fastembed` when
+paraphrased questions matter and a separate model server is unwelcome. Use Ollama when that server is
+already running, and set `EMBEDDING_MODEL` to an installed Ollama embedding model such as
+`all-minilm`. The default `EMBEDDING_MODEL=BAAI/bge-small-en-v1.5` is a fastembed id; Ollama returns
+404 for that name.
