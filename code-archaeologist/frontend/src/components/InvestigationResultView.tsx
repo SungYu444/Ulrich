@@ -174,6 +174,13 @@ export function InvestigationResultView({ r }: { r: InvestigationResult }) {
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
         <div className="min-w-0 space-y-5">
           <ConfidenceBanner r={r} />
+          {r.revision?.commit_sha && (
+            <p className="text-xs text-slate-500">
+              Investigated at commit <span className="font-mono">{r.revision.commit_sha.slice(0, 7)}</span>
+              {r.revision.branch ? ` on branch ${r.revision.branch}` : ''}
+              {r.revision.matches_snapshot ? ' (indexed snapshot)' : ''}
+            </p>
+          )}
 
           {r.unknowns.length > 0 && (
             <section aria-labelledby="unknowns-h" className="rounded-lg border-2 border-dashed border-amber-400 bg-amber-50/60 p-4">

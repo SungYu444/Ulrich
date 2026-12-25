@@ -242,6 +242,16 @@ export interface InvestigationResult {
     path_history: string[] | null
     file_exists: boolean | null
     introduced_by: string | null
+    commit?: string | null
+    branch?: string | null
+  }
+  revision?: {
+    commit_sha: string | null
+    branch: string | null
+    requested_commit: string | null
+    requested_branch: string | null
+    snapshot_commit_sha: string | null
+    matches_snapshot: boolean
   }
   current_implementation: {
     summary: string
@@ -272,7 +282,7 @@ export interface InvestigationSummary {
   question: string
   confidence: Confidence
   narrator: string
-  target: { file_path: string | null; symbol: string | null; start_line: number | null; end_line: number | null }
+  target: { file_path: string | null; symbol: string | null; start_line: number | null; end_line: number | null; commit?: string | null; branch?: string | null }
   duration_ms: number
   created_at: string
 }

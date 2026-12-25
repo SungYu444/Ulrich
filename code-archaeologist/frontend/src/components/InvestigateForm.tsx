@@ -9,6 +9,8 @@ export interface InvestigationTarget {
   symbol?: string
   start_line?: number
   end_line?: number
+  commit?: string
+  branch?: string
 }
 
 const EXAMPLE_QUESTIONS = [

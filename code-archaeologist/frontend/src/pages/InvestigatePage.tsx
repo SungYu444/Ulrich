@@ -14,6 +14,8 @@ export function InvestigatePage() {
   const [symbol, setSymbol] = useState('')
   const [start, setStart] = useState('')
   const [end, setEnd] = useState('')
+  const [commit, setCommit] = useState(sp.get('commit') ?? '')
+  const [branch, setBranch] = useState(sp.get('branch') ?? '')
   const repos = useQuery({ queryKey: ['repositories'], queryFn: api.repositories })
   const repo = repos.data?.find((r) => r.id === repoId)
   const files = useQuery({ queryKey: ['files', repoId], queryFn: () => api.files(repoId), enabled: !!repoId })
@@ -28,6 +30,8 @@ export function InvestigatePage() {
     target.start_line = Number(start)
     target.end_line = Math.max(Number(start), Number(end) || Number(start))
   }
+  if (commit.trim()) target.commit = commit.trim()
+  if (branch.trim()) target.branch = branch.trim()
 
   return (
     <>
@@ -80,6 +84,14 @@ export function InvestigatePage() {
                 <input id="inv-end" type="number" min={1} className="input" value={end} disabled={!pathValid || !!symbol} onChange={(e) => setEnd(e.target.value)} />
               </div>
             </div>
+            <div>
+              <label htmlFor="inv-commit" className="label">Commit (optional)</label>
+              <input id="inv-commit" className="input font-mono" value={commit} disabled={!repoId} onChange={(e) => setCommit(e.target.value)} placeholder="SHA, or leave blank for the indexed snapshot" />
+            </div>
+            <div>
+              <label htmlFor="inv-branch" className="label">Branch (optional)</label>
+              <input id="inv-branch" className="input font-mono" value={branch} disabled={!repoId} onChange={(e) => setBranch(e.target.value)} placeholder="Local branch name" />
+            </div>
           </div>
           {pathValid && (
             <p className="mt-3 text-xs text-slate-500">
@@ -102,6 +114,8 @@ export function InvestigatePage() {
                   <ConfidenceBadge value={i.confidence} />
                   {i.target.symbol && <span className="font-mono">{i.target.symbol}</span>}
                   {!i.target.symbol && i.target.file_path && <span className="font-mono">{i.target.file_path}</span>}
+                  {i.target.commit && <span className="font-mono">{i.target.commit.slice(0, 7)}</span>}
+                  {i.target.branch && <span className="font-mono">{i.target.branch}</span>}
                   <span>{formatDateTime(i.created_at)}</span>
                 </div>
               </li>

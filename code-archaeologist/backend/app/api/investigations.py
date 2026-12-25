@@ -22,6 +22,7 @@ from app.errors import NotFoundError
 from app.llm.providers import build_llm
 from app.logging_setup import get_logger
 from app.reasoning.engine import InvestigationRequest, build_investigation, llm_explanation
+from app.reasoning.revision import resolve_investigation_revision
 from app.security.paths import validate_repo_relative_path
 
 router = APIRouter(prefix="/investigations", tags=["investigations"])
@@ -35,6 +36,10 @@ class InvestigationBody(BaseModel):
     symbol: str | None = Field(default=None, max_length=300)
     start_line: int | None = Field(default=None, ge=1)
     end_line: int | None = Field(default=None, ge=1)
+    commit: str | None = Field(default=None, max_length=64, description="Commit SHA to investigate, "
+                              "optionally abbreviated. Scopes history and code to that revision.")
+    branch: str | None = Field(default=None, max_length=255, description="Local branch whose tip is the "
+                               "investigation revision, unless commit is also given.")
     narrator: Literal["deterministic", "llm"] = "deterministic"
     allow_cloud_llm: bool = Field(default=False, description="Per-request consent to send evidence to a "
                                                              "non-local LLM endpoint (also requires server and "
@@ -69,7 +74,8 @@ class InvestigationSummary(BaseModel):
 def _summary(inv: Investigation, repo_name: str | None) -> dict[str, Any]:
     return {"id": inv.id, "repository_id": inv.repository_id, "repository_name": repo_name,
             "question": inv.question, "confidence": inv.confidence, "narrator": inv.narrator,
-            "target": {k: inv.request.get(k) for k in ("file_path", "symbol", "start_line", "end_line")},
+            "target": {k: inv.request.get(k) for k in ("file_path", "symbol", "start_line", "end_line",
+                                                       "commit", "branch")},
             "duration_ms": inv.duration_ms, "created_at": inv.created_at}
 
 
@@ -78,13 +84,18 @@ def create_investigation(body: InvestigationBody, db: Session = Depends(get_db))
     repo = get_repo(db, body.repository_id)
     if body.file_path:
         validate_repo_relative_path(body.file_path)
+    git = optional_git(repo)
+    revision = resolve_investigation_revision(git, repo, body.commit, body.branch)
     llm = None
     if body.narrator == "llm":  # fail fast (before any work) if the provider is not allowed
         llm = build_llm(get_settings(), repo_allows_cloud=repo.allow_cloud_llm, request_consent=body.allow_cloud_llm)
     t0 = time.perf_counter()
     req = InvestigationRequest(question=body.question.strip(), file_path=body.file_path, symbol=body.symbol,
-                               start_line=body.start_line, end_line=body.end_line)
-    result = build_investigation(db, repo, optional_git(repo), req)
+                               start_line=body.start_line, end_line=body.end_line,
+                               commit_sha=revision["commit_sha"] if revision else None,
+                               branch=revision["branch"] if revision else None,
+                               revision=revision)
+    result = build_investigation(db, repo, git, req)
     if llm is not None:
         result = llm_explanation(result, llm)
     duration = int((time.perf_counter() - t0) * 1000)

@@ -293,8 +293,7 @@ Most of the time is spent in search; the reasoning step itself is under 60 ms.
 - Cue detection and question relevance are lexical heuristics: synonyms are missed (conservative),
   and adjacent sentences sharing two keywords can be promoted (the quote and source are always
   shown).
-- The optional "commit or branch" input is not implemented; investigations run against the
-  indexed snapshot.
+- Commit and branch investigation input was added later; see **Commit and branch investigation input**.
 - Search's `target.history` returns raw commit messages without redaction. To be fixed in Phase 11.
 
 ## Phase 8 — Frontend — Verified
@@ -590,11 +589,36 @@ real-repository quality.
 
 Harness: `scripts/evaluate_narration.py`.
 
+## Commit and branch investigation input — Verified (fixture; 2026-12-25)
+
+`POST /api/investigations` accepts optional `commit` (full or abbreviated SHA) and `branch`.
+With neither field, behaviour is unchanged and the indexed snapshot is used. A branch selects
+its tip. A commit plus a file or symbol investigates that code as it existed at the revision:
+the excerpt, blame and `log -L` are read from Git at that commit, later commits are dropped from
+history, and documentation or discussions that were not present yet are omitted. A commit with
+no file or symbol makes the commit itself the subject; its message can support
+`explicitly_documented` when it states a reason that addresses the question. Every claim still
+cites an evidence item. The Investigate page and the commit page expose the new inputs.
+
+**Limitation.** Symbol lookup, the evidence index and search ranking still use the indexed
+snapshot. When the requested revision differs, snapshot symbols are reused only if the file
+content is unchanged; otherwise symbols are parsed from the file at that revision.
+
+**Tests executed on this Linux host** (Python 3.12.3, embedded PostgreSQL):
+- `uv run pytest -q`: **109 passed**. `tests/test_investigations.py` is 17 tests, including an
+  older commit (the export endpoint before the manual permission check), an abbreviated SHA at
+  the security fix, `branch=main` matching the snapshot, a commit as the subject, and validation
+  (`invalid_sha`, `unknown_commit`, `unknown_branch`, `invalid_ref`).
+- `uv run ruff check app tests ../scripts`: clean.
+- Frontend: `npm run lint`, `npm run typecheck`, `npm test` (**14 passed**, including the
+  revision line on the result view) and `npm run build`.
+- Playwright: **5 passed**, including starting an investigation from the security-fix commit.
+
 ## Next steps
 
 All phases are implemented. Recommended follow-ups:
 - Run the CI workflow on GitHub, and verify Docker Compose on a host with Docker.
 - Evaluate embedding providers and LLM narration on real repositories.
-- Add a commit or branch investigation input, an HNSW index and more languages.
+- Add an HNSW index and more languages.
 
 Note: port 8000 may be occupied on this host; manual runs used `--port 8011`.

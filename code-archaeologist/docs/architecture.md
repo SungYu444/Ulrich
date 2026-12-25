@@ -76,10 +76,12 @@ index state.
 **Search** (`POST /api/search`): candidate generators (FTS, keyword, vector, graph) → weighted
 RRF → rerank → items with provenance and per-source ranks.
 
-**Investigation** (`POST /api/investigations`): resolve subject (symbol / file / line range) →
-blame + `log -L` (line history) and file-lineage commits → PRs and issues via explicit links →
-docs mentioning the subject + search results → evidence set `E1..En` → rationale detection →
-deterministic classification → optional LLM narration with citation validation → stored result.
+**Investigation** (`POST /api/investigations`): resolve subject (symbol / file / line range, or a
+commit) and optional revision (`commit` SHA or `branch` tip) → blame + `log -L` (line history) and
+file-lineage commits at that revision → PRs and issues via explicit links → docs mentioning the
+subject + search results → evidence set `E1..En` → rationale detection → deterministic
+classification → optional LLM narration with citation validation → stored result. When no commit
+or branch is given, the investigation uses the indexed snapshot, as before.
 
 See `docs/rag-design.md` for retrieval and reasoning details and `docs/security-model.md` for
 the threat model.
