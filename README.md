@@ -27,7 +27,7 @@ tied to its sources.
   re-indexing and content-hash deduplication. Indexing runs as a database-backed background job,
   with progress and error reporting.
 - **Source code intelligence.** Tree-sitter extracts functions, classes, methods and imports for
-  Python, TypeScript/TSX, JavaScript and Go. Symbol identities survive file renames. The tool links
+  Python, TypeScript/TSX, JavaScript, Go, Java, Rust and C#. Symbol identities survive file renames. The tool links
   imports, co-changes and per-symbol commit history.
 - **GitHub integration (optional, read-only).**
   - Syncs PRs, issues, review comments, PR-to-commit associations and closing references.
@@ -229,7 +229,7 @@ keeps documented and undocumented reasons apart, not that it matches a general b
    `code-archaeologist/docs/evaluation.md`.
 2. Add an HNSW index for vector search on large repositories.
 3. Allow an explicit commit or branch as investigation input.
-4. Add Tree-sitter grammars for Java, Rust, C# and others, through the existing parser interface.
+4. Add Tree-sitter grammars for further languages (Kotlin, Ruby, C/C++ and others) through the existing parser interface. Java, Rust and C# are supported.
 5. Add syntax highlighting in the code browser.
 6. Verify Docker Compose and CI on a Docker-enabled host.
 
