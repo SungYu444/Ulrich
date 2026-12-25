@@ -7,6 +7,8 @@
   downloaded once from Hugging Face, after which no data leaves the machine.
 * ``ollama``: local Ollama ``/api/embed``. A non-loopback Ollama URL is refused unless
   ``ALLOW_CLOUD_LLM=true`` because repository text would leave the machine.
+  ``EMBEDDING_MODEL`` must be an Ollama model name (for example ``all-minilm``), not the
+  fastembed Hugging Face id.
 * ``none``: disables the vector candidate generator.
 """
 
@@ -106,8 +108,25 @@ class OllamaEmbedder:
     def embed(self, texts: list[str]) -> list[list[float]]:
         r = httpx.post(self._url, json={"model": self._model, "input": texts}, timeout=self._timeout,
                        follow_redirects=False)
-        r.raise_for_status()
-        return r.json()["embeddings"]
+        try:
+            payload = r.json()
+        except ValueError:
+            payload = None
+        if r.status_code >= 400:
+            detail = ""
+            if isinstance(payload, dict) and payload.get("error"):
+                detail = str(payload["error"])
+            elif r.text:
+                detail = r.text[:300]
+            hint = ""
+            if r.status_code == 404:
+                hint = (f" Set EMBEDDING_MODEL to an installed Ollama embedding model "
+                        f"(got {self._model!r}; the fastembed default BAAI/bge-small-en-v1.5 is not an Ollama name).")
+            raise AppError(f"Ollama embed failed ({r.status_code}): {detail or r.reason_phrase}.{hint}",
+                           code="embedding_unavailable")
+        if not isinstance(payload, dict) or "embeddings" not in payload:
+            raise AppError("Ollama embed response missing embeddings", code="embedding_unavailable")
+        return payload["embeddings"]
 
 
 @lru_cache
