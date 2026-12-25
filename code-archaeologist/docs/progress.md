@@ -16,7 +16,7 @@ Status legend: **Verified** = implemented, run, and tested on the development ho
 - Created `docs/architecture.md`, `docs/implementation-plan.md`, `docs/security-model.md`,
   `docs/decisions/0001…0007`.
 
-## Phase 1 — Foundation — Verified (except Docker Compose: Unverified)
+## Phase 1 — Foundation — Verified (Docker Compose leftovers checked 2026-12-25; see below)
 
 - FastAPI app factory, pydantic-settings config, structlog JSON logging with redaction,
   centralized error envelope, request-ID + security headers, body-size limit, API-key mode.
@@ -28,7 +28,8 @@ Status legend: **Verified** = implemented, run, and tested on the development ho
 - Tests: `uv run pytest` â†’ 8 passed; `npm test` â†’ 3 passed; `npm run build` succeeded.
 - Manual run: backend on :8000 and Vite on :5173; `/health` 200, `/ready` 200 with revision 0001,
   `/ready` through the Vite proxy 200.
-- Docker Compose + Dockerfiles written; **not executed** (Docker unavailable on the dev host).
+- Docker Compose + Dockerfiles written. Not executed on the original Windows host (no Docker).
+  Later leftover checks are in **Docker Compose leftovers**.
 
 ## Phase 2 — Local repository ingestion — Verified
 
@@ -680,10 +681,72 @@ and classified the undocumented reason as `unknown`.
 **Not verified:** real-world Java/Rust/C# repositories (Maven multi-module, Cargo workspaces,
 `.csproj` layouts), Kotlin/Ruby/C/C++, and VS Code extension-host tests.
 
+## Docker Compose leftovers — Verified (2026-12-25)
+
+Started from `cursor/more-languages-8092` (PR #10). PR #1 (`cursor/verify-docker-compose-5bfc`)
+and PR #2 (`cursor/add-env-example-01bb`) are not on that branch. The frontend `chown` and
+Compose `extra_hosts` from PR #1 were required to finish these checks. `.env.example` from PR #2
+was not required: Compose ran with built-in defaults.
+
+Host: Ubuntu 24.04, Docker Engine 29.1.3, Compose 2.40.3. Nested Docker needed
+`iptables-legacy` ACCEPT rules on `br-+` because this VM's `FORWARD` policy is `DROP`. That is a
+property of the VM, not of the Compose file.
+
+**`/repos` indexing — passed.** After `db` and `backend` were healthy (`GET /health` 200,
+`GET /ready` 200, migration `0007`):
+
+- The host path of the fixture was refused with 403 `path_not_allowed`.
+- `POST /api/repositories` with `/repos/generated/fixture` returned 201.
+- Index job `succeeded`: 10 commits, 13 files, 49 evidence items, 296 ms server time.
+- `GET .../file?path=src/export.py` returned the fixture source. A deterministic investigation of
+  `export_notes` returned `explicitly_documented`.
+
+The first `docker compose up` on this branch reproduced the PR #1 frontend failure:
+`EACCES` writing `/app/vite.config.ts.timestamp-*.mjs`. The frontend `chown` fix is included here
+because the stack is incomplete without it.
+
+**Live Ollama from Compose — embedding call passed after two fixes.** Official
+`ollama pull all-minilm` failed: the registry redirected to
+`r2.cloudflarestorage.com`, which resolved to non-public `198.18.128.9`. Models were imported
+from Hugging Face GGUF files (`all-minilm`, `qwen2.5-0.5b-instruct`). Host
+`POST /api/embed` returned 384 dimensions.
+
+Without `extra_hosts`, the backend resolved `host.docker.internal` to `198.18.128.6` and the
+HTTP call disconnected. The Docker gateway `172.18.0.1:11434` returned `GET /api/tags` 200.
+After `extra_hosts`, `host.docker.internal` is the documented path.
+
+The backend also refused `http://host.docker.internal:11434` and `http://172.18.0.1:11434` with
+`remote_ai_not_allowed`, because only loopback counted as local. `host.docker.internal` is now
+treated as local.
+
+After the rebuild:
+
+- Frontend `GET /` returned 200.
+- From the backend container, `host.docker.internal` resolved to `172.17.0.1`, `GET /api/tags`
+  returned 200, and `OllamaEmbedder` produced a 384-dimension vector.
+- Recreating the backend with `EMBEDDING_PROVIDER=ollama`, `EMBEDDING_MODEL=all-minilm`,
+  `LLM_PROVIDER=ollama` and `LLM_MODEL=qwen2.5-0.5b-instruct`: `GET /api/system` reported
+  `endpoint_is_local: true` and `leaves_machine: false`.
+- Full re-index embedded 49 items with `embedding_model` `ollama:all-minilm` in 647 ms.
+- Search for the export permission question returned 20 results; the top hit was commit
+  `Fix authorization bypass in streaming export (#12)` with a vector signal.
+- `POST /api/investigations` with `narrator=llm` returned 201 in 10,192 ms. Narrator
+  `ollama:qwen2.5-0.5b-instruct`, `local: true`, 1 accepted claim. Ollama logged
+  `POST /api/chat` from the backend container address `172.18.0.3`.
+
+**GitHub Actions.** The repository had one workflow, `code-archaeologist CI`, with backend,
+frontend, vscode-extension and e2e jobs, and no Docker Compose job. PR #10 runs
+[51851893319](https://github.com/SungYu444/Ulrich/actions/runs/51851893319) and
+[51851883312](https://github.com/SungYu444/Ulrich/actions/runs/51851883312) succeeded. A
+`docker` job was added to build the images, wait for `/health` and `/ready`, serve the frontend,
+and index the fixture through `/repos`. On PR #11 that job succeeded in
+[51852952626](https://github.com/SungYu444/Ulrich/actions/runs/51852952626): Compose built,
+`/health` and `/ready` passed, the frontend responded, and fixture indexing through `/repos`
+succeeded. The same run's backend, frontend, vscode-extension and e2e jobs also succeeded.
+
 ## Next steps
 
 All phases are implemented. Recommended follow-ups:
-- Run the CI workflow on GitHub, and verify Docker Compose on a host with Docker.
 - Evaluate embedding providers and LLM narration on real repositories.
 - Re-measure HNSW on large real repositories before considering it as the default.
 - Add further Tree-sitter languages such as Kotlin, Ruby, C and C++.
