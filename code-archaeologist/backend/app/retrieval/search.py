@@ -25,14 +25,17 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import Text, and_, any_, bindparam, false, func, or_, select
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import Text, and_, any_, bindparam, cast, false, func, or_, select
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 from app.analysis.relationships import find_symbols, range_history, symbols_at_line
+from app.config import get_settings
 from app.db.models import EvidenceItem, File, GhComment, IssueLink, PrCommit, Repository, Symbol
 from app.gitops.history import GitRepository
 from app.ingestion.history_queries import commits_for_paths, path_history
+from app.retrieval.ann import hnsw_index_ready, set_hnsw_ef_search
 from app.retrieval.embeddings import get_embedder
 
 RRF_K = 60
@@ -170,6 +173,33 @@ def _keyword(db: Session, repo_id: uuid.UUID, idents: list[str], types: list[str
     return _ids(db, _type_filter(stmt, types))
 
 
+def _vector_filters(repo_id: uuid.UUID, model_id: str, dim: int | None = None):
+    conds = [EvidenceItem.repository_id == repo_id, EvidenceItem.embedding_model == model_id,
+             EvidenceItem.embedding.is_not(None)]
+    if dim is not None:
+        conds.append(func.vector_dims(EvidenceItem.embedding) == dim)
+    return conds
+
+
+def _vector_exact(db: Session, repo_id: uuid.UUID, model_id: str, qv: list[float],
+                  types: list[str] | None) -> list[int]:
+    # Uncast ORDER BY so the planner cannot pick an HNSW expression index.
+    stmt = (select(EvidenceItem.id).where(*_vector_filters(repo_id, model_id))
+            .order_by(EvidenceItem.embedding.cosine_distance(qv), EvidenceItem.id))
+    return _ids(db, _type_filter(stmt, types))
+
+
+def _vector_hnsw(db: Session, repo_id: uuid.UUID, model_id: str, qv: list[float],
+                 types: list[str] | None) -> list[int]:
+    dim = len(qv)
+    set_hnsw_ef_search(db, get_settings().hnsw_ef_search)
+    # Cast and dimension predicate must match the partial expression index.
+    # ORDER BY must be only the distance operator; a secondary id sort prevents HNSW use.
+    stmt = (select(EvidenceItem.id).where(*_vector_filters(repo_id, model_id, dim))
+            .order_by(cast(EvidenceItem.embedding, Vector(dim)).cosine_distance(qv)))
+    return _ids(db, _type_filter(stmt, types))
+
+
 def _vector(db: Session, repo_id: uuid.UUID, query: str, types: list[str] | None, warnings: list[str]) -> list[int]:
     try:
         embedder = get_embedder()
@@ -179,10 +209,21 @@ def _vector(db: Session, repo_id: uuid.UUID, query: str, types: list[str] | None
     except Exception as exc:  # degrade to lexical retrieval
         warnings.append(f"vector search unavailable: {type(exc).__name__}")
         return []
-    stmt = (select(EvidenceItem.id).where(EvidenceItem.repository_id == repo_id,
-                                          EvidenceItem.embedding_model == embedder.model_id)
-            .order_by(EvidenceItem.embedding.cosine_distance(qv), EvidenceItem.id))
-    return _ids(db, _type_filter(stmt, types))
+    settings = get_settings()
+    if settings.vector_search != "hnsw":
+        return _vector_exact(db, repo_id, embedder.model_id, qv, types)
+    dim = len(qv)
+    if not hnsw_index_ready(db, dim):
+        warnings.append("hnsw index unavailable; using exact vector search")
+        return _vector_exact(db, repo_id, embedder.model_id, qv, types)
+    ids = _vector_hnsw(db, repo_id, embedder.model_id, qv, types)
+    matching = db.scalar(select(func.count()).select_from(EvidenceItem).where(
+        *_vector_filters(repo_id, embedder.model_id, dim),
+        *([EvidenceItem.source_type.in_(types)] if types else []))) or 0
+    if len(ids) < min(PER_GENERATOR, matching):
+        warnings.append("hnsw returned fewer candidates than exact search; using exact vector search")
+        return _vector_exact(db, repo_id, embedder.model_id, qv, types)
+    return ids
 
 
 def _target(db: Session, repo_id: uuid.UUID, target: Target, types: list[str] | None) -> list[int]:

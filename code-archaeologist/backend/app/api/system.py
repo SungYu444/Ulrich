@@ -31,6 +31,7 @@ def system_info() -> dict[str, Any]:
             "provider": s.embedding_provider,
             "model": s.embedding_model if s.embedding_provider in ("fastembed", "ollama") else None,
             "leaves_machine": emb_remote,
+            "vector_search": s.vector_search,
         },
         "github": {"token_configured": bool(s.github_token and s.github_token.get_secret_value())},
         "limits": {"max_request_bytes": s.max_request_bytes, "max_file_bytes": s.max_file_bytes,

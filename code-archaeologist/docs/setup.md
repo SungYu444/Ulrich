@@ -141,6 +141,8 @@ Every setting comes from `backend/app/config.py` and can be set in the environme
 | `WORKER_POLL_SECONDS` / `JOB_STALE_SECONDS` / `JOB_MAX_ATTEMPTS` | `1.0` / `900` / `3` | Job queue tuning. |
 | `EMBEDDING_PROVIDER` | `hash` | `hash` (offline, lexical), `fastembed`, `ollama` or `none`. |
 | `EMBEDDING_MODEL` | `BAAI/bge-small-en-v1.5` | Model for fastembed (Hugging Face id) or Ollama (Ollama model name, for example `all-minilm`). |
+| `VECTOR_SEARCH` | `exact` | `exact` keeps the sequential cosine scan. `hnsw` uses the optional HNSW index and falls back to exact search if the index is missing. |
+| `HNSW_M` / `HNSW_EF_CONSTRUCTION` / `HNSW_EF_SEARCH` | `16` / `64` / `100` | HNSW build and query parameters. `HNSW_EF_SEARCH` must be at least 50. |
 | `LLM_PROVIDER` | `none` | `none`, `ollama` or `openai_compatible`. |
 | `LLM_MODEL` / `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_TIMEOUT_SECONDS` / `LLM_MAX_TOKENS` | `llama3.1` / unset / unset / `120` / `1024` | LLM narrator settings. `LLM_MAX_TOKENS` caps generation so a model that does not stop cannot fill the context window. |
 | `ALLOW_CLOUD_LLM` | `false` | Global gate before any repository text may leave the host. |
@@ -171,4 +173,6 @@ cd ../backend
 uv run python ../scripts/run_evaluation.py --base-url http://127.0.0.1:8000
 # Embedding-provider comparison (same DATABASE_URL as the backend):
 uv run python ../scripts/evaluate_embeddings.py --base-url http://127.0.0.1:8000
+# Exact vs HNSW comparison (in-process; starts embedded PostgreSQL if DATABASE_URL is unset):
+uv run python ../scripts/evaluate_ann.py
 ```

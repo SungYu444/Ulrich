@@ -217,7 +217,7 @@ The full suite passes 84 tests and `ruff` is clean.
 **Known limitations**
 - Hash embeddings are not semantic. A later comparison is in **Embedding provider evaluation**.
 - There is no ANN index (the vector dimension is unfixed), so vector search is an exact scan per
-  repository.
+  repository. An optional HNSW index was added later; see **HNSW / ANN index**.
 - Symbol evidence holds the signature and docstring only, so module constants are found through
   file targeting, not the keyword generator.
 - The evidence refresh re-reads all source rows on each run.
@@ -614,11 +614,43 @@ content is unchanged; otherwise symbols are parsed from the file at that revisio
   revision line on the result view) and `npm run build`.
 - Playwright: **5 passed**, including starting an investigation from the security-fix commit.
 
+## HNSW / ANN index — Verified (fixture and synthetic corpus; 2026-12-25)
+
+The embedding column stays an untyped `vector`, so `hash`, `fastembed` and Ollama keep working
+when dimensions differ. After evidence is embedded, Ulrich builds a partial HNSW expression
+index per observed dimension (`ix_evidence_hnsw_<dim>`). Exact search remains the default
+(`VECTOR_SEARCH=exact`) because HNSW is approximate and can change ranks. `VECTOR_SEARCH=hnsw`
+uses the index when it exists and falls back to exact search if the index is missing or returns
+too few candidates. See ADR 0009.
+
+**Measured on this Linux host** (Python 3.12.16, embedded PostgreSQL, hash embeddings;
+`scripts/evaluate_ann.py`, run `2026-12-25T21:29:30Z`):
+
+- Fixture, 49 evidence rows: the planner did not use HNSW. Targeted hybrid recall@5 / @10 / MRR
+  stayed 0.886 / 1.0 / 0.679 in both modes. Untargeted hybrid recall@5 was 0.65 (exact) and
+  0.75 (`VECTOR_SEARCH=hnsw`). Targeted search p50 / p95 was 32.8 / 43.7 ms (exact) and
+  30.1 / 37.3 ms (hnsw).
+- Synthetic 5,000 hash-embedded rows: exact vector SQL p50 / p95 was 1.9 / 4.6 ms; HNSW was
+  0.9 / 1.3 ms and the planner used `ix_evidence_hnsw_384`. Mean recall@50 versus exact was
+  0.647 at `ef_search=100`.
+
+**Tests executed on this Linux host**
+- `uv run pytest -q`: **113 passed**. `tests/test_search.py` includes HNSW index creation,
+  HNSW-mode search, fallback when the index is missing, and a planner check that exact queries
+  do not use the HNSW index.
+- `uv run ruff check app tests ../scripts`: clean.
+- Frontend: `npm run lint`, `npm run typecheck`, `npm test` (**14 passed**) and `npm run build`.
+- Playwright: **5 passed** against the fixture repository.
+
+**Not verified:** HNSW on real repositories, fastembed/Ollama under `VECTOR_SEARCH=hnsw`, and
+multi-repository filtered scans.
+
 ## Next steps
 
 All phases are implemented. Recommended follow-ups:
 - Run the CI workflow on GitHub, and verify Docker Compose on a host with Docker.
 - Evaluate embedding providers and LLM narration on real repositories.
-- Add an HNSW index and more languages.
+- Re-measure HNSW on large real repositories before considering it as the default.
+- Add more languages.
 
 Note: port 8000 may be occupied on this host; manual runs used `--port 8011`.

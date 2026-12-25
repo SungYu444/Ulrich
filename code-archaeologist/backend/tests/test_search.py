@@ -187,6 +187,8 @@ def test_evidence_refresh_is_incremental(client, fixture_repo):
     first = _index(client, rid)["stats"]["evidence"]
     again = _index(client, rid)["stats"]["evidence"]
     assert again["upserted"] == 0 and again["embedded"] == 0 and again["deleted"] == 0
+    assert first.get("hnsw_indexes") == [384]
+    assert again.get("hnsw_indexes") == [384]
 
     (path / "docs" / "caching.md").write_text("# Caching\n\nTTL rationale is unknown.\n")
     _git(path, "add", "-A")
@@ -230,3 +232,117 @@ def test_search_validation_and_degradation(client, fixture_repo, monkeypatch):
     monkeypatch.setattr("app.retrieval.search.get_embedder", lambda: None)
     res = _search(client, rid, "authorization bypass")
     assert res["generators"]["vector"] == 0 and res["results"]
+
+
+def test_hnsw_index_built_for_hash_embeddings(client, fixture_repo, database_url):
+    from sqlalchemy import create_engine, text
+
+    path, shas = fixture_repo
+    rid = _register(client, path)["id"]
+    ev = _index(client, rid)["stats"]["evidence"]
+    assert ev["hnsw_indexes"] == [384]
+    engine = create_engine(database_url)
+    with engine.connect() as conn:
+        names = [r[0] for r in conn.execute(text(
+            "SELECT indexname FROM pg_indexes WHERE tablename = 'evidence_items' ORDER BY 1"))]
+        definition = conn.execute(text(
+            "SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_evidence_hnsw_384'")).scalar()
+    engine.dispose()
+    assert "ix_evidence_hnsw_384" in names
+    assert "hnsw" in definition and "vector(384)" in definition and "vector_cosine_ops" in definition
+
+    # Default VECTOR_SEARCH=exact still finds the documented security sources.
+    res = _search(client, rid, "Why does export_notes perform a manual permission check instead of the middleware?",
+                  file_path="src/export.py", symbol="export_notes")
+    top5 = [(r["source_type"], r["title"]) for r in res["results"][:5]]
+    assert any(st == "doc_chunk" and "ADR 0002" in title for st, title in top5), top5
+    assert _rank_of(res, "commit", shas["security"]) <= 5
+    assert res["generators"]["vector"] > 0
+
+
+def test_hnsw_search_finds_documented_rationale(client, fixture_repo, monkeypatch):
+    from app.config import get_settings
+
+    path, shas = fixture_repo
+    rid = _register(client, path)["id"]
+    _index(client, rid)
+    monkeypatch.setenv("VECTOR_SEARCH", "hnsw")
+    get_settings.cache_clear()
+    try:
+        res = _search(client, rid, "Why does export_notes perform a manual permission check instead of the middleware?",
+                      file_path="src/export.py", symbol="export_notes")
+        top5 = [(r["source_type"], r["title"]) for r in res["results"][:5]]
+        assert any(st == "doc_chunk" and "ADR 0002" in title for st, title in top5), top5
+        assert _rank_of(res, "commit", shas["security"]) <= 5
+        assert res["generators"]["vector"] > 0
+        assert not any("hnsw" in w and "exact" in w for w in res["warnings"])
+
+        res = _search(client, rid, "authorization bypass in streaming export")
+        assert _rank_of(res, "commit", shas["security"]) <= 5
+        assert res["generators"]["vector"] > 0
+    finally:
+        get_settings.cache_clear()
+
+
+def test_hnsw_falls_back_to_exact_when_index_missing(client, fixture_repo, database_url, monkeypatch):
+    from sqlalchemy import create_engine, text
+
+    from app.config import get_settings
+
+    path, shas = fixture_repo
+    rid = _register(client, path)["id"]
+    _index(client, rid)
+    engine = create_engine(database_url)
+    with engine.begin() as conn:
+        conn.execute(text("DROP INDEX IF EXISTS ix_evidence_hnsw_384"))
+    engine.dispose()
+
+    monkeypatch.setenv("VECTOR_SEARCH", "hnsw")
+    get_settings.cache_clear()
+    try:
+        res = _search(client, rid, "authorization bypass in streaming export")
+        assert res["generators"]["vector"] > 0
+        assert _rank_of(res, "commit", shas["security"]) <= 5
+        assert any("hnsw index unavailable" in w for w in res["warnings"])
+    finally:
+        get_settings.cache_clear()
+
+
+def test_exact_search_query_does_not_use_hnsw_index(client, fixture_repo, database_url):
+    from sqlalchemy import create_engine, text
+
+    path, _ = fixture_repo
+    rid = _register(client, path)["id"]
+    _index(client, rid)
+    engine = create_engine(database_url)
+    with engine.begin() as conn:
+        # Enough rows that a sequential sort is more expensive than the HNSW index.
+        conn.execute(text("""
+            INSERT INTO evidence_items (
+                repository_id, source_type, source_key, title, body, content_hash, embedding, embedding_model
+            )
+            SELECT CAST(:rid AS uuid), 'commit', 'synth-' || g, 'synth', 'body', md5(g::text),
+                   (SELECT embedding FROM evidence_items WHERE repository_id = CAST(:rid AS uuid)
+                    AND embedding IS NOT NULL LIMIT 1),
+                   'hash-v1-384'
+            FROM generate_series(1, 400) AS g
+        """), {"rid": rid})
+        conn.execute(text("ANALYZE evidence_items"))
+        qv = conn.execute(text(
+            "SELECT embedding FROM evidence_items WHERE repository_id = CAST(:rid AS uuid) "
+            "AND embedding IS NOT NULL LIMIT 1"), {"rid": rid}).scalar()
+    with engine.connect() as conn:
+        exact_plan = "\n".join(r[0] for r in conn.execute(text(
+            "EXPLAIN SELECT id FROM evidence_items WHERE repository_id = :rid "
+            "AND embedding_model = 'hash-v1-384' AND embedding IS NOT NULL "
+            "ORDER BY embedding <=> CAST(:qv AS vector), id LIMIT 50"
+        ), {"rid": rid, "qv": str(qv)}))
+        hnsw_plan = "\n".join(r[0] for r in conn.execute(text(
+            "EXPLAIN SELECT id FROM evidence_items WHERE repository_id = :rid "
+            "AND embedding_model = 'hash-v1-384' AND embedding IS NOT NULL "
+            "AND vector_dims(embedding) = 384 "
+            "ORDER BY embedding::vector(384) <=> CAST(:qv AS vector) LIMIT 50"
+        ), {"rid": rid, "qv": str(qv)}))
+    engine.dispose()
+    assert "ix_evidence_hnsw_384" not in exact_plan, exact_plan
+    assert "ix_evidence_hnsw_384" in hnsw_plan, hnsw_plan
