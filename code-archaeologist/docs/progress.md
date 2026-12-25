@@ -734,17 +734,19 @@ After the rebuild:
   `ollama:qwen2.5-0.5b-instruct`, `local: true`, 1 accepted claim. Ollama logged
   `POST /api/chat` from the backend container address `172.18.0.3`.
 
-**GitHub Actions.** The repository has one workflow, `code-archaeologist CI`, with backend,
-frontend, vscode-extension and e2e jobs. It has no Docker Compose job. PR #10 runs
+**GitHub Actions.** The repository had one workflow, `code-archaeologist CI`, with backend,
+frontend, vscode-extension and e2e jobs, and no Docker Compose job. PR #10 runs
 [51851893319](https://github.com/SungYu444/Ulrich/actions/runs/51851893319) and
 [51851883312](https://github.com/SungYu444/Ulrich/actions/runs/51851883312) succeeded. A
 `docker` job was added to build the images, wait for `/health` and `/ready`, serve the frontend,
-and index the fixture through `/repos`. That job has not run on GitHub yet.
+and index the fixture through `/repos`. On PR #11 that job succeeded in
+[51852952626](https://github.com/SungYu444/Ulrich/actions/runs/51852952626): Compose built,
+`/health` and `/ready` passed, the frontend responded, and fixture indexing through `/repos`
+succeeded. The same run's backend, frontend, vscode-extension and e2e jobs also succeeded.
 
 ## Next steps
 
 All phases are implemented. Recommended follow-ups:
-- Confirm the new Docker Compose CI job on GitHub.
 - Evaluate embedding providers and LLM narration on real repositories.
 - Re-measure HNSW on large real repositories before considering it as the default.
 - Add further Tree-sitter languages such as Kotlin, Ruby, C and C++.
