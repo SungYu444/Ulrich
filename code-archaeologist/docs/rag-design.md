@@ -158,11 +158,16 @@ JSON claims, and each claim is checked:
 - it cites existing IDs;
 - every SHA or `#N` it mentions appears in the cited evidence;
 - it contains no injection text;
-- it does not assert a reason unless the class is `explicitly_documented`.
+- it does not assert a reason unless the class is `explicitly_documented`. A causal clause
+  (`because`, `so that`, `chosen`, …) is rejected even if the same claim also says the reason
+  is undocumented. A claim whose only cue is "the reason is undocumented" may pass.
 
 Rejected claims are counted. If nothing survives, the deterministic explanation is returned. The
-LLM can never change the classification, the evidence or the unknowns. Cloud endpoints need three
-opt-ins (see `security-model.md`).
+LLM can never change the classification, the evidence or the unknowns. Generation is capped by
+`LLM_MAX_TOKENS`. Cloud endpoints need three opt-ins (see `security-model.md`). On the fixture,
+local 1B-class models were slower than the deterministic narrator and sometimes accepted claims
+that the cited source did not support; the deterministic narrator remains the default. See
+`docs/evaluation.md`.
 
 ## 5. Evaluation
 

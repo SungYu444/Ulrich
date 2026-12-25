@@ -202,8 +202,9 @@ keeps documented and undocumented reasons apart, not that it matches a general b
   semantic. On the fixture, `fastembed` and Ollama (`all-minilm`) improve untargeted paraphrase
   retrieval; targeted recall@10 is already 1.0 with hash, so hash remains the default. There is no
   ANN index yet; vector search is exact. See `docs/evaluation.md`.
-- **LLM narration** is implemented and its guardrails are tested, but its answer quality has not
-  been evaluated against real models.
+- **LLM narration** is optional. On the fixture, local Qwen 1.5B and Llama 3.2 1B were much
+  slower than the deterministic narrator, and accepted claims were not always supported by the
+  cited source. The deterministic narrator remains the default. See `docs/evaluation.md`.
 - **Rationale detection** is deterministic and conservative. Reasons phrased in different words
   from the question may be classified as *weak inference* or *unknown*, rather than as documented.
 - **Investigation scope.** Investigations always use the indexed branch head; a specific commit or
@@ -221,7 +222,7 @@ keeps documented and undocumented reasons apart, not that it matches a general b
 ## Roadmap
 
 1. Evaluate embedding providers and LLM narration on real repositories, with a larger labelled
-   question set. Fixture results for hash, fastembed and Ollama are in `docs/evaluation.md`.
+   question set. Fixture results for embeddings and narration are in `docs/evaluation.md`.
 2. Add an HNSW index for vector search on large repositories.
 3. Allow an explicit commit or branch as investigation input.
 4. Add Tree-sitter grammars for Java, Rust, C# and others, through the existing parser interface.

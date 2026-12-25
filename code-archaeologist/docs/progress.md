@@ -286,8 +286,8 @@ timings)
 
 Most of the time is spent in search; the reasoning step itself is under 60 ms.
 
-**Not verified**: a live LLM narrator. Ollama is not installed on this host (`/api/tags` is
-unreachable), so only the mock-transport contract tests cover it.
+**Not verified** at the time of Phase 7: a live LLM narrator. A later fixture comparison is in
+**LLM narration evaluation**.
 
 **Known limitations**
 - Cue detection and question relevance are lexical heuristics: synonyms are missed (conservative),
@@ -434,8 +434,8 @@ Real itsdangerous cold index: 677 commits in 2.7 s server time.
 
 **Known limitations**
 - The dataset covers only the fixture. The itsdangerous run measures indexing and latency, not quality.
-- The LLM narrator was not evaluated. Embedding providers were compared later; see
-  **Embedding provider evaluation**.
+- The LLM narrator was not evaluated in Phase 10. Embedding providers and LLM narration were
+  compared later; see **Embedding provider evaluation** and **LLM narration evaluation**.
 
 ## Phase 11 — Security and privacy — Verified
 
@@ -557,9 +557,38 @@ with `ollama create`. The default `EMBEDDING_MODEL=BAAI/bge-small-en-v1.5` retur
 the client now reports that as `embedding_unavailable`.
 
 **Not verified:** official Ollama library pulls, `nomic-embed-text`, real-repository quality, GPU,
-and LLM narration.
+and LLM narration. LLM narration was measured later; see **LLM narration evaluation**.
 
 Harness: `scripts/evaluate_embeddings.py` and `tests/evaluation/embedding_queries.json`.
+
+## LLM narration evaluation — Verified (fixture; 2026-12-25)
+
+Compared the deterministic narrator with local Ollama models `qwen2.5-1.5b-instruct` and
+`llama3.2-1b-instruct` on the 22 fixture questions. The deterministic narrator remains the
+default. Full tables are in `docs/evaluation.md`.
+
+**Measured on this Linux host** (Python 3.12.3, embedded PostgreSQL, CPU):
+
+- Deterministic investigation latency p50 / p95 was 42.3 / 67.3 ms on the Qwen run.
+- Qwen: 17 questions accepted at least one LLM claim, 5 fell back. Latency p50 / p95 was
+  13,358.7 / 78,159.8 ms. Citation validity of shown claims stayed 1.0, with 0 uncited claims
+  and 0 forbidden-text hits. Accepted claims were not always true of the cited source.
+- Llama: 6 accepted, 16 fell back, mostly because the reply was truncated JSON. Latency
+  p50 / p95 was 66,143.8 / 73,155.4 ms.
+- Uncapped Qwen generation on a documented question ran until the 4,096-token context filled
+  and the request timed out. The client now sends `LLM_MAX_TOKENS` (default 1,024).
+- A mixed claim that said both "because …" and "the reason is not documented" had been
+  accepted. A causal clause is now rejected even when the same claim also says the reason is
+  undocumented.
+
+**Ollama in this environment.** The server was installed and reachable on `127.0.0.1:11434`.
+`ollama pull` failed because the registry redirected to a non-public CDN address. The instruct
+models were imported from Hugging Face GGUF files with `ollama create`.
+
+**Not verified:** official Ollama library pulls, `llama3.1`, GPU, cloud endpoints, and
+real-repository quality.
+
+Harness: `scripts/evaluate_narration.py`.
 
 ## Next steps
 
