@@ -15,6 +15,8 @@ Every API error has a `code`, a `message` and a `request_id`. Search the logs fo
 | `python` is not found (Windows) | Python is managed by uv. | Run everything with `uv run …` from `backend/`. |
 | `npm` is blocked by the execution policy (PowerShell) | `npm.ps1` is not allowed to run. | Use `npm.cmd` / `npx.cmd`, or adjust the execution policy for your user. |
 | Frontend shows "Backend unreachable" | The Vite proxy points to the wrong port. | Set `VITE_BACKEND_URL` before `npm run dev`. |
+| Compose frontend exits with `EACCES` on `vite.config.ts.timestamp-*.mjs` | The frontend image runs as `node`, and `/app` must be writable. | Rebuild with the current `frontend/Dockerfile`, which chowns `/app` to `node`. |
+| Compose backend cannot reach host Ollama | Linux Engine needs `host.docker.internal`, and Ollama defaults to loopback only. | Keep Compose `extra_hosts: host.docker.internal:host-gateway`, and start Ollama with `OLLAMA_HOST=0.0.0.0:11434`. |
 
 ## Registering and indexing repositories
 
@@ -57,7 +59,7 @@ not occur. If it does, check that the registered path is the repository root.
 | A warning about "text addressed to an AI system" | The evidence contained a likely prompt injection. It was shown as data and excluded from rationale. |
 | 400 `llm_not_configured` | You chose the `llm` narrator with `LLM_PROVIDER=none`. Use the deterministic narrator, or configure a provider. |
 | Investigation returns deterministic narration with `fallback_reason` | The LLM reply was not JSON, timed out, or no claim passed citation checks. The deterministic answer is returned on purpose. See `docs/evaluation.md`. |
-| 403 `remote_ai_not_allowed` | The LLM or Ollama URL is not local. Sending repository text off-host needs `ALLOW_CLOUD_LLM=true`, plus `allow_cloud_llm` on both the repository and the request. |
+| 403 `remote_ai_not_allowed` | The LLM or Ollama URL is not local. Loopback and `host.docker.internal` are local. Sending repository text to any other host needs `ALLOW_CLOUD_LLM=true`, plus `allow_cloud_llm` on both the repository and the request. |
 | 400 `embedding_unavailable` | `EMBEDDING_PROVIDER=fastembed` without the extra, or Ollama rejected the embed request. Run `uv sync --extra fastembed`, or set `EMBEDDING_MODEL` to an installed Ollama embedding model such as `all-minilm`. The default model id is for fastembed. |
 | After changing `EMBEDDING_PROVIDER`, vector signals disappear | Rows are only compared with embeddings from the active model. Re-index (`{"full": true}`) to re-embed. |
 | `VECTOR_SEARCH=hnsw` but search warns that the HNSW index is unavailable | The index is built after embeddings exist. Re-index, or leave `VECTOR_SEARCH=exact`. Search falls back to the exact scan. |

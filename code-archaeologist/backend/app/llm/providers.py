@@ -4,8 +4,9 @@ Providers:
 * ``ollama``: local Ollama ``/api/chat`` (JSON mode).
 * ``openai_compatible``: any ``/v1/chat/completions`` endpoint (OpenAI, vLLM, LM Studio, llama.cpp server).
 
-A non-loopback endpoint receives repository content, so it is refused unless the deployment sets
+A non-local endpoint receives repository content, so it is refused unless the deployment sets
 ``ALLOW_CLOUD_LLM=true`` *and* the repository has ``allow_cloud_llm`` *and* the request opts in.
+Loopback URLs and ``host.docker.internal`` (Compose to the Docker host) are local.
 """
 
 from __future__ import annotations
