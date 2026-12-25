@@ -100,9 +100,9 @@ steps work against the API; see `docs/api.md`.
 | Ollama narration or embeddings | `LLM_PROVIDER=ollama`, `LLM_MODEL=llama3.1` and `OLLAMA_BASE_URL=http://localhost:11434`; for embeddings, `EMBEDDING_PROVIDER=ollama` and `EMBEDDING_MODEL` set to an installed Ollama embedding model such as `all-minilm`. The default `EMBEDDING_MODEL` is a fastembed Hugging Face id and Ollama rejects it. |
 | OpenAI-compatible LLM | `LLM_PROVIDER=openai_compatible`, `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`. Cloud use additionally requires `ALLOW_CLOUD_LLM=true`, plus `allow_cloud_llm` on both the repository and the request. |
 
-LLM narration is optional, and the deterministic narrator is the default. Embedding providers were
-compared on the fixture (`docs/evaluation.md`); hash remains the default. The LLM narrator has not
-been evaluated yet.
+LLM narration is optional, and the deterministic narrator is the default. Embedding providers and
+LLM narration were compared on the fixture (`docs/evaluation.md`). Hash embeddings and the
+deterministic narrator remain the defaults.
 
 ## B. Docker Compose (unverified)
 
@@ -142,7 +142,7 @@ Every setting comes from `backend/app/config.py` and can be set in the environme
 | `EMBEDDING_PROVIDER` | `hash` | `hash` (offline, lexical), `fastembed`, `ollama` or `none`. |
 | `EMBEDDING_MODEL` | `BAAI/bge-small-en-v1.5` | Model for fastembed (Hugging Face id) or Ollama (Ollama model name, for example `all-minilm`). |
 | `LLM_PROVIDER` | `none` | `none`, `ollama` or `openai_compatible`. |
-| `LLM_MODEL` / `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_TIMEOUT_SECONDS` | `llama3.1` / unset / unset / `120` | LLM narrator settings. |
+| `LLM_MODEL` / `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_TIMEOUT_SECONDS` / `LLM_MAX_TOKENS` | `llama3.1` / unset / unset / `120` / `1024` | LLM narrator settings. `LLM_MAX_TOKENS` caps generation so a model that does not stop cannot fill the context window. |
 | `ALLOW_CLOUD_LLM` | `false` | Global gate before any repository text may leave the host. |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | A non-local URL requires `ALLOW_CLOUD_LLM`. |
 | `GITHUB_TOKEN` | unset | Optional read-only token. Never returned by the API or logged. |

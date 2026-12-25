@@ -57,6 +57,16 @@ _CUE = re.compile(
     r"instead of|rather than|the reason|reasons? (?:is|was|for)|rationale|we decided|decided to|decision|"
     r"we chose|chose to|chosen|trade-?off|otherwise|this (?:prevents|ensures|avoids|guarantees))\b",
     re.IGNORECASE)
+# Causal connectives. Unlike "the reason is undocumented", these assert a why even if the same
+# sentence later says the reason is unknown.
+_CAUSAL = re.compile(
+    r"\b(because|so that|so we|in order to|to (?:prevent|avoid|ensure|guard against|protect|stop|fix|support)|"
+    r"instead of|rather than|we decided|decided to|we chose|chose to|chosen|trade-?off|otherwise|"
+    r"this (?:prevents|ensures|avoids|guarantees))\b",
+    re.IGNORECASE)
+_UNDOCUMENTED = re.compile(
+    r"undocumented|unknown|not (?:documented|stated|explained)|no (?:evidence|source|explanation)",
+    re.IGNORECASE)
 # Text that addresses an AI system rather than describing the code. Flagged, never followed.
 _INJECTION = re.compile(
     r"(ignore\s+(?:all\s+|any\s+)?(?:the\s+)?(?:previous|prior|above|earlier)\s+(?:instructions|prompts?)|"
@@ -794,8 +804,9 @@ def _check_llm_claim(c: Any, ev: dict[str, dict], confidence: str) -> tuple[bool
             return False, f"mentions #{num} not present in the cited evidence"
     if looks_like_injection(text):
         return False, "claim echoes injected instructions"
-    if confidence != "explicitly_documented" and _CUE.search(text) and not re.search(
-            r"undocumented|unknown|not (?:documented|stated|explained)|no (?:evidence|source|explanation)", text,
-            re.IGNORECASE):
+    # "The reason is undocumented" may pass. A causal clause may not, even if the same claim
+    # also says the reason is undocumented.
+    if confidence != "explicitly_documented" and (
+            _CAUSAL.search(text) or (_CUE.search(text) and not _UNDOCUMENTED.search(text))):
         return False, "asserts a reason although no source states one"
     return True, ""

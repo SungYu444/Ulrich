@@ -258,6 +258,7 @@ def test_llm_claims_are_validated_against_evidence(client, fixture_repo, llm_env
     assert sent["messages"][0]["role"] == "system" and "untrusted" in sent["messages"][0]["content"]
     assert sent["messages"][1]["content"].startswith("<evidence_json>")
     assert sent["options"]["temperature"] == 0
+    assert sent["options"]["num_predict"] == 1024
 
 
 def test_llm_cannot_assert_reason_when_unknown_and_failures_fall_back(client, fixture_repo, llm_env):
@@ -266,12 +267,17 @@ def test_llm_cannot_assert_reason_when_unknown_and_failures_fall_back(client, fi
     _index(client, rid)
     fake = _FakeLLM(json.dumps({"claims": [
         {"text": "The TTL was reduced because of regulatory compliance.", "citations": ["E1"]},
+        {"text": "The TTL is 37 because it was introduced by the cache commit, and the reason is not documented.",
+         "citations": ["E1"]},
         {"text": "The reason for the value 37 is undocumented.", "citations": ["E1"]}]}))
     _use_fake_llm(llm_env, fake)
     res = _investigate(client, rid, "Why is CACHE_TTL_SECONDS 37?", file_path="src/cache.py", narrator="llm")
     assert res["confidence"]["classification"] == "unknown"
     assert [c["text"] for c in res["llm_explanation"]] == ["The reason for the value 37 is undocumented."]
     assert "regulatory" not in json.dumps(res["llm_explanation"]).lower()
+    reasons = " ".join(r["reason"] for r in res["narrator"]["rejected_claims"])
+    assert "asserts a reason" in reasons
+    assert len(res["narrator"]["rejected_claims"]) == 2
     # The prompt never contains the injected commit's text.
     assert "regulatory compliance" not in json.dumps(fake.requests[0]).lower() or \
         "[withheld" in json.dumps(fake.requests[0])
@@ -280,6 +286,23 @@ def test_llm_cannot_assert_reason_when_unknown_and_failures_fall_back(client, fi
     res = _investigate(client, rid, "Why is CACHE_TTL_SECONDS 37?", file_path="src/cache.py", narrator="llm")
     assert res["narrator"]["kind"] == "deterministic" and "fallback_reason" in res["narrator"]
     assert "llm_explanation" not in res
+
+
+def test_openai_compatible_request_caps_generation(llm_env):
+    llm_env.setenv("LLM_PROVIDER", "openai_compatible")
+    llm_env.setenv("LLM_BASE_URL", "http://127.0.0.1:9/v1")
+    llm_env.setenv("LLM_MAX_TOKENS", "256")
+    get_settings.cache_clear()
+    captured: dict = {}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        captured.update(json.loads(req.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"claims":[]}'}}]})
+
+    client_llm = providers.build_llm(transport=httpx.MockTransport(handler))
+    client_llm.chat([{"role": "user", "content": "hi"}])
+    assert captured["max_tokens"] == 256
+    assert captured["temperature"] == 0
 
 
 def test_llm_gating(client, fixture_repo, monkeypatch):
