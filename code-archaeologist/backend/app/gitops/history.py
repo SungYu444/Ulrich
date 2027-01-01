@@ -10,6 +10,8 @@ from datetime import datetime
 from app.gitops.runner import GitError, GitRunner, validate_ref, validate_sha
 from app.security.paths import validate_repo_relative_path
 
+_ABBREV_SHA = re.compile(r"^[0-9a-fA-F]{7,64}$")
+
 _NUMSTAT_RE = re.compile(r"^(\d+|-)\t(\d+|-)\t(.*)$", re.S)
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
@@ -133,6 +135,66 @@ class GitRepository:
         if not out:
             raise GitError(f"Unknown ref: {ref}")
         return validate_sha(out)
+
+    def resolve_commit(self, value: str) -> str:
+        """Resolve a full or abbreviated SHA, or a validated ref, to a commit SHA."""
+        value = value.strip()
+        if _ABBREV_SHA.match(value):
+            spec = f"{value.lower()}^{{commit}}"
+        else:
+            validate_ref(value)
+            spec = f"{value}^{{commit}}"
+        out = self.git.text("rev-parse", "--verify", "--quiet", "--end-of-options", spec,
+                            ok_codes=(0, 1, 128)).strip()
+        if not out or "\n" in out:
+            raise GitError(f"Unknown commit: {value}")
+        return validate_sha(out)
+
+    def reachable(self, head: str) -> set[str]:
+        """SHAs reachable from ``head``, including ``head`` itself."""
+        validate_sha(head)
+        out = self.git.text("rev-list", "--end-of-options", head)
+        return {line.strip() for line in out.splitlines() if line.strip()}
+
+    def tree_entry(self, commit: str, path: str) -> TreeEntry | None:
+        """One path at ``commit``, or None when it is absent."""
+        validate_sha(commit)
+        validate_repo_relative_path(path)
+        raw = self.git.text("ls-tree", "-z", "--long", "--end-of-options", commit, "--", path)
+        for line in raw.split("\x00"):
+            if not line:
+                continue
+            meta, _, found = line.partition("\t")
+            parts = meta.split()
+            if len(parts) < 4 or found != path:
+                continue
+            size = int(parts[3]) if parts[3].isdigit() else None
+            return TreeEntry(mode=parts[0], obj_type=parts[1], sha=parts[2], size=size, path=found)
+        return None
+
+    def read_text_file(self, commit: str, path: str, max_bytes: int) -> str | None:
+        """UTF-8 text of a blob at ``commit:path``. None for missing, binary, symlink, or oversized files."""
+        entry = self.tree_entry(commit, path)
+        if entry is None or entry.obj_type != "blob" or entry.mode == "120000":
+            return None
+        if entry.size is not None and entry.size > max_bytes:
+            return None
+        data = self.read_blobs([entry.sha], max_bytes).get(entry.sha)
+        if data is None or b"\x00" in data[:8192]:
+            return None
+        try:
+            return data.decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+
+    def commit_record(self, sha: str) -> CommitRecord:
+        """Metadata for one commit (no file list)."""
+        validate_sha(sha)
+        raw = self.git.text("show", "-s", f"--format={_LOG_FORMAT}", "--end-of-options", sha)
+        records = list(self._parse_log(raw))
+        if not records:
+            raise GitError(f"Unknown commit: {sha}")
+        return records[0]
 
     def is_ancestor(self, ancestor: str, descendant: str) -> bool:
         validate_sha(ancestor)

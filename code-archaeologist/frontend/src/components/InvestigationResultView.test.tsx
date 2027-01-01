@@ -77,6 +77,12 @@ describe('InvestigationResultView', () => {
     expect(screen.getByText('Fact number 8')).toBeInTheDocument()
   })
 
+  it('shows the investigated commit when a revision is present', () => {
+    renderView(result({ revision: { commit_sha: 'abcdef1234567890', branch: 'main', requested_commit: 'abcdef1', requested_branch: 'main', snapshot_commit_sha: '1111111', matches_snapshot: false } }))
+    expect(screen.getByText(/Investigated at commit/)).toHaveTextContent('abcdef1')
+    expect(screen.getByText(/on branch main/)).toBeInTheDocument()
+  })
+
   it('never interprets repository text as HTML', () => {
     renderView(result({ unknowns: ['<img src=x onerror=alert(1)>'] }))
     expect(document.querySelector('img')).toBeNull()

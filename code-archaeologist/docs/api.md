@@ -122,13 +122,16 @@ POST /api/search
 | `repository_id` | uuid | required |
 | `question` | string | required, maximum 2000 characters |
 | `file_path`, `symbol`, `start_line`, `end_line` | | optional target. If omitted, a target is inferred from identifiers in the question when possible. |
+| `commit` | string | optional 7–64 character SHA. Scopes code and history to that revision. With no file or symbol, the commit itself is the investigation subject. |
+| `branch` | string | optional local branch. Uses the branch tip unless `commit` is also given; then the commit must be reachable from that tip. |
 | `narrator` | `deterministic` \| `llm` | default `deterministic` |
 | `allow_cloud_llm` | bool | per-request consent; also requires `ALLOW_CLOUD_LLM` and the repository flag |
 | `save` | bool | default true (subject to retention) |
 
 The response contains:
 
-- `question`, `target` (the resolved file, symbol and line range) and `current_implementation`.
+- `question`, `target` (the resolved file, symbol, line range, and optional commit or branch),
+  `revision` (the commit the investigation ran against) and `current_implementation`.
 - `historical_changes`: commits, newest first, with linked PRs and issues.
 - `documented_rationale[]`: quotes with their source, evidence ID and `basis`.
 - `change_rationale[]` and `possibly_related_rationale[]`: shown, never promoted.

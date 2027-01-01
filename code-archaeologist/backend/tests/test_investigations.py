@@ -346,6 +346,97 @@ def test_investigation_api_validation_and_deletion(client, fixture_repo):
     assert client.get(f"/api/investigations/{res['id']}").status_code == 404
 
 
+def test_commit_revision_scopes_code_and_history(client, fixture_repo):
+    path, shas = fixture_repo
+    rid = _register(client, path)["id"]
+    _index(client, rid)
+    question = "Why does this endpoint perform a manual permission check instead of using the normal middleware?"
+
+    before = _investigate(client, rid, question, file_path="src/export.py", symbol="export_notes",
+                          commit=shas["export"], save=False)
+    assert before["revision"]["commit_sha"] == shas["export"]
+    assert before["revision"]["matches_snapshot"] is False
+    assert before["current_implementation"]["code"]["commit_sha"] == shas["export"]
+    assert "check_permission" not in before["current_implementation"]["code"]["code"]
+    assert "@require_auth" in before["current_implementation"]["code"]["code"]
+    history = {c["sha"] for c in before["historical_changes"]}
+    assert shas["export"] in history
+    assert shas["security"] not in history
+    assert not any(e.get("path") == "docs/adr/0002-manual-permission-check-for-export.md" for e in before["evidence"])
+    assert before["confidence"]["classification"] != "explicitly_documented"
+    _assert_citations_resolve(before)
+
+    after = _investigate(client, rid, question, file_path="src/export.py", symbol="export_notes",
+                         commit=shas["security"][:12], save=False)
+    assert after["revision"]["commit_sha"] == shas["security"]
+    assert "check_permission" in after["current_implementation"]["code"]["code"]
+    assert after["confidence"]["classification"] == "explicitly_documented"
+    assert any("to prevent unauthorized bulk export" in d["text"] for d in after["documented_rationale"])
+    _assert_citations_resolve(after)
+
+    # Naming the indexed snapshot explicitly keeps the default investigation result.
+    default = _investigate(client, rid, question, file_path="src/export.py", symbol="export_notes", save=False)
+    pinned = _investigate(client, rid, question, file_path="src/export.py", symbol="export_notes",
+                          commit=default["revision"]["snapshot_commit_sha"], save=False)
+    assert pinned["confidence"] == default["confidence"]
+    assert pinned["current_implementation"]["code"]["code"] == default["current_implementation"]["code"]["code"]
+    assert [c["sha"] for c in pinned["historical_changes"]] == [c["sha"] for c in default["historical_changes"]]
+
+
+def test_branch_revision_and_commit_subject(client, fixture_repo):
+    path, shas = fixture_repo
+    rid = _register(client, path)["id"]
+    _index(client, rid)
+    question = "Why does export_notes not use the decorator?"
+
+    by_branch = _investigate(client, rid, question, file_path="src/export.py", symbol="export_notes",
+                             branch="main", save=False)
+    assert by_branch["revision"]["branch"] == "main"
+    assert by_branch["revision"]["matches_snapshot"] is True
+    assert by_branch["confidence"]["classification"] == "explicitly_documented"
+    _assert_citations_resolve(by_branch)
+
+    subject = _investigate(client, rid, "Why was the streaming export authorization fixed?",
+                           commit=shas["security"], save=False)
+    assert subject["target"]["commit"] == shas["security"]
+    assert subject["target"]["path"] is None
+    assert [c["sha"] for c in subject["historical_changes"]] == [shas["security"]]
+    ev = {e["id"]: e for e in subject["evidence"]}
+    assert any(e["source_type"] == "commit" and e["source_key"] == shas["security"] for e in subject["evidence"])
+    assert subject["confidence"]["classification"] == "explicitly_documented"
+    cited = {ev[c]["source_key"] for d in subject["documented_rationale"] for c in d["citations"]}
+    assert shas["security"] in cited
+    assert any("to prevent unauthorized bulk export" in d["text"] for d in subject["documented_rationale"])
+    _assert_citations_resolve(subject)
+    assert "regulatory" not in _all_claim_text(subject)
+
+
+def test_commit_and_branch_validation(client, fixture_repo):
+    path, shas = fixture_repo
+    rid = _register(client, path)["id"]
+    _index(client, rid)
+    bad_sha = client.post("/api/investigations", json={"repository_id": rid, "question": "why?",
+                                                       "commit": "not-a-sha"})
+    assert bad_sha.status_code == 400 and bad_sha.json()["error"]["code"] == "invalid_sha"
+    missing = client.post("/api/investigations", json={"repository_id": rid, "question": "why?",
+                                                       "commit": "deadbeef"})
+    assert missing.status_code == 400 and missing.json()["error"]["code"] == "unknown_commit"
+    branch = client.post("/api/investigations", json={"repository_id": rid, "question": "why?",
+                                                      "branch": "no-such-branch"})
+    assert branch.status_code == 400 and branch.json()["error"]["code"] == "unknown_branch"
+    evil = client.post("/api/investigations", json={"repository_id": rid, "question": "why?",
+                                                    "branch": "--evil"})
+    assert evil.status_code == 400 and evil.json()["error"]["code"] == "invalid_ref"
+    mismatch = client.post("/api/investigations", json={
+        "repository_id": rid, "question": "why?", "branch": "main", "commit": "0" * 40})
+    assert mismatch.status_code == 400
+    # A commit that exists, paired with main, is accepted when it is on that branch.
+    ok = _investigate(client, rid, "Why was the cache added?", commit=shas["cache"], branch="main", save=False)
+    assert ok["revision"]["commit_sha"] == shas["cache"]
+    assert ok["revision"]["branch"] == "main"
+    _assert_citations_resolve(ok)
+
+
 def test_duplicate_claims_are_merged_with_all_citations():
     from app.reasoning.engine import _merge_duplicate_claims
 

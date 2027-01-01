@@ -25,6 +25,8 @@ Every API error has a `code`, a `message` and a `request_id`. Search the logs fo
 | 400 "must not be a symbolic link" / "not a Git repository" | Symlinked repository paths and non-repositories are rejected. | Register the real path of a directory with a `.git` folder. |
 | 409 "already registered" | The same canonical path exists. | Use the existing repository, or delete it first. |
 | 400 `unknown_branch` | The branch does not exist locally. | `git fetch` / `git branch` in the working copy; the indexer never fetches. |
+| 400 `unknown_commit` / `invalid_sha` | The investigation `commit` is not a 7–64 character SHA, or Git cannot resolve it. | Use a commit that exists in the registered working copy. |
+| 400 `commit_not_on_branch` | Both `commit` and `branch` were given, and the commit is not reachable from the branch tip. | Pass the commit alone, or a branch that contains it. |
 | Job `failed` with "exceeding MAX_REPO_FILES" / "MAX_REPO_BYTES" | The whole snapshot (before exclusions) exceeds the limits. | Raise `MAX_REPO_FILES` / `MAX_REPO_BYTES` deliberately; exclusions do not reduce this count. |
 | A file shows parse status `too_large` / `binary` / `skipped_symlink` / `skipped_submodule` / `excluded` | It was skipped on purpose. | Raise `MAX_FILE_BYTES` or adjust the exclusions, if appropriate. |
 | A job stays `queued` | No worker is running. | Keep `RUN_WORKER_IN_PROCESS=true`, or run `uv run python -m app.worker`. |

@@ -75,6 +75,8 @@ export const api = {
     symbol?: string
     start_line?: number
     end_line?: number
+    commit?: string
+    branch?: string
     narrator?: 'deterministic' | 'llm'
     allow_cloud_llm?: boolean
   }) => request<InvestigationResult>('/api/investigations', post(body)),

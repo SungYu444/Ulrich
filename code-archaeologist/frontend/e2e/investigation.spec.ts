@@ -68,6 +68,24 @@ test('undocumented decision is reported as unknown, not explained', async ({ pag
   await expect(page.getByText(/explicitly states why/).first()).toBeVisible()
 })
 
+test('investigation can start from a commit', async ({ page, baseURL }) => {
+  const api = await request.newContext({ baseURL })
+  const commits = await (await api.get(`/api/repositories/${repoId}/commits?limit=20`)).json()
+  const security = commits.find((c: { summary: string }) => c.summary.includes('Fix authorization bypass'))
+  expect(security).toBeTruthy()
+  await api.dispose()
+
+  await page.goto(`/investigate?repo=${repoId}&commit=${security.sha}`)
+  await expect(page.getByLabel('Commit (optional)')).toHaveValue(security.sha)
+  await page.getByRole('textbox', { name: 'Question' }).fill('Why was the streaming export authorization fixed?')
+  await page.getByRole('button', { name: 'Investigate', exact: true }).click()
+  await expect(page).toHaveURL(/\/investigations\//, { timeout: 30_000 })
+  await expect(page.getByText(/Investigated at commit/)).toBeVisible()
+  await expect(page.getByRole('note', { name: 'Confidence' })).toContainText('Explicitly documented')
+  await expect(page.getByText('to prevent unauthorized bulk export').first()).toBeVisible()
+  await expect(page.getByText(/\[E\d+\?\]/)).toHaveCount(0)
+})
+
 test('search works without an LLM and shows provenance', async ({ page }) => {
   await page.goto(`/search?repo=${repoId}&q=manual+permission+check`)
   await expect(page.getByText(/\d+ results/)).toBeVisible()

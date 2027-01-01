@@ -103,7 +103,12 @@ function CommitDetailView({ repo, sha }: { repo: Repository; sha: string }) {
         <Card
           kicker={`Evidence / Commit ${shortSha(c.sha)}`}
           title={<span className="break-all font-mono normal-case tracking-normal">{c.sha}</span>}
-          actions={ghUrl && <a className="link text-xs" href={ghUrl} target="_blank" rel="noreferrer noopener">View on GitHub ↗</a>}
+          actions={
+            <span className="flex flex-wrap gap-3">
+              <Link className="link text-xs" to={`/investigate?repo=${repo.id}&commit=${c.sha}`}>Investigate this commit</Link>
+              {ghUrl && <a className="link text-xs" href={ghUrl} target="_blank" rel="noreferrer noopener">View on GitHub ↗</a>}
+            </span>
+          }
         >
           <dl className="meta-grid mb-3 text-sm">
             <dt className="kicker">Author</dt>
