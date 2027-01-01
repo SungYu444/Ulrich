@@ -9,7 +9,8 @@ def test_system_reports_local_defaults(client):
     assert body["llm"]["provider"] == "none" and body["llm"]["model"] is None
     assert body["embeddings"] == {"provider": "hash", "model": None, "leaves_machine": False,
                                   "vector_search": "exact"}
-    assert body["github"] == {"token_configured": False}
+    assert body["github"] == {"token_configured": False, "oauth_configured": False,
+                              "oauth_connected": False, "oauth_login": None}
 
 
 def test_system_never_returns_secrets_or_urls(settings, monkeypatch):

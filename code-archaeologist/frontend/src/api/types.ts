@@ -293,7 +293,7 @@ export interface SystemInfo {
   api_key_required: boolean
   llm: { provider: string; model: string | null; endpoint_is_local: boolean | null; cloud_allowed_by_deployment: boolean }
   embeddings: { provider: string; model: string | null; leaves_machine: boolean; vector_search?: string }
-  github: { token_configured: boolean }
+  github: { token_configured: boolean; oauth_configured?: boolean; oauth_connected?: boolean; oauth_login?: string | null }
   limits: Record<string, number>
   retention: { investigation_days: number }
 }

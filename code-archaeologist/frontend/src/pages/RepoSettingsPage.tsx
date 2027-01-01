@@ -30,7 +30,7 @@ function GithubCard({ repo }: { repo: Repository }) {
             <dt className="kicker">Repository</dt>
             <dd>{s.github ?? 'not configured'}</dd>
             <dt className="kicker">Token</dt>
-            <dd>{s.token_configured ? <Badge tone="green">configured on server</Badge> : <Badge>none (60 requests/hour)</Badge>}</dd>
+            <dd>{s.token_configured ? <Badge tone="green">configured</Badge> : <Badge>none (60 requests/hour)</Badge>}</dd>
             <dt className="kicker">Last success</dt>
             <dd className="font-mono text-xs">{formatDateTime(s.state?.last_success_at)}</dd>
             {s.state?.rate_limit_remaining !== null && s.state?.rate_limit_remaining !== undefined && (

@@ -31,6 +31,7 @@ tied to its sources.
   - Syncs PRs, issues, review comments, PR-to-commit associations and closing references.
   - Sync is incremental; it respects pagination and rate limits.
   - Every link is marked explicit or inferred.
+  - Optional GitHub OAuth connects an account for sync. Commit history still comes from the local Git checkout.
 - **Documentation ingestion.** Covers Markdown, reStructuredText, AsciiDoc and text documents,
   including ADRs. Chunks follow the document's headings and keep their line ranges.
 - **Hybrid retrieval.**

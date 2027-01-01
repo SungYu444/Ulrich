@@ -407,6 +407,28 @@ class EvidenceItem(Base):
     embedding_model: Mapped[str | None] = mapped_column(String(128))
 
 
+class GithubOauthState(Base):
+    """One-time OAuth state values. Expired rows are ignored."""
+
+    __tablename__ = "github_oauth_states"
+
+    state: Mapped[str] = mapped_column(String(128), primary_key=True)
+    created_at: Mapped[datetime] = _now()
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class GithubOauthConnection(Base):
+    """The GitHub account connected through OAuth. The access token is stored encrypted."""
+
+    __tablename__ = "github_oauth_connection"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    login: Mapped[str] = mapped_column(String(100), nullable=False)
+    scope: Mapped[str | None] = mapped_column(String(255))
+    token_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 class Investigation(Base):
     """A stored investigation result (subject to ``INVESTIGATION_RETENTION_DAYS``)."""
 
@@ -427,4 +449,5 @@ class Investigation(Base):
 
 __all__ = ["Base", "Repository", "Job", "IndexState", "Commit", "CommitFile", "FileContent", "File",
            "Symbol", "FileImport", "PullRequest", "Issue", "GhComment", "PrCommit", "IssueLink",
-           "GithubSyncState", "DocChunk", "EvidenceItem", "Investigation"]
+           "GithubSyncState", "GithubOauthState", "GithubOauthConnection",
+           "DocChunk", "EvidenceItem", "Investigation"]

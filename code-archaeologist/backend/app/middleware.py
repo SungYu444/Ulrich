@@ -91,7 +91,8 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
         self.key = settings.api_key.get_secret_value() if settings.api_key else None
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        if self.key and request.url.path.startswith("/api/") and request.method != "OPTIONS":
+        callback = request.url.path == "/api/github/oauth/callback"
+        if self.key and request.url.path.startswith("/api/") and request.method != "OPTIONS" and not callback:
             header = request.headers.get("authorization", "")
             supplied = header[7:] if header.lower().startswith("bearer ") else ""
             if not hmac.compare_digest(supplied.encode(), self.key.encode()):
