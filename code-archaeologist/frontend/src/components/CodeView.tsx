@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { highlightLines } from '../lib/highlight'
 
 export interface LineRange {
   start: number
@@ -6,7 +7,7 @@ export interface LineRange {
 }
 
 /** Read-only code view with line numbers. Click a line number to select it; shift-click extends the selection. */
-export function CodeView({ content, selection, onSelect, label, firstLine = 1, wrap = false }: {
+export function CodeView({ content, selection, onSelect, label, firstLine = 1, wrap = false, language = null }: {
   content: string
   selection: LineRange | null
   onSelect?: (r: LineRange) => void
@@ -15,9 +16,10 @@ export function CodeView({ content, selection, onSelect, label, firstLine = 1, w
   firstLine?: number
   /** Wrap long documentation lines instead of forcing a sideways scroll. */
   wrap?: boolean
+  /** Detected language; known code languages are syntax-highlighted. */
+  language?: string | null
 }) {
-  const lines = content.split(/\r?\n/)
-  if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop()
+  const highlighted = useMemo(() => highlightLines(content, language), [content, language])
   const scrollerRef = useRef<HTMLDivElement>(null)
   const tableRef = useRef<HTMLTableElement>(null)
   const first = selection?.start
@@ -67,7 +69,7 @@ export function CodeView({ content, selection, onSelect, label, firstLine = 1, w
       <div ref={scrollerRef} className="code-scroll max-h-[70vh] overflow-auto" tabIndex={0}>
         <table ref={tableRef} className={`code-table mt-2 w-full font-mono text-[13px] leading-5 ${wrap ? 'code-wrap' : 'min-w-max'}`}>
           <tbody>
-            {lines.map((text, i) => {
+            {highlighted.map((tokens, i) => {
               const n = i + firstLine
               const sel = selection && n >= selection.start && n <= selection.end
               return (
@@ -85,7 +87,11 @@ export function CodeView({ content, selection, onSelect, label, firstLine = 1, w
                       </button>
                     ) : n}
                   </td>
-                  <td className={`px-3 text-[var(--cream)] ${wrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'}`}>{text || ' '}</td>
+                  <td className={`px-3 text-[var(--cream)] ${wrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'}`}>
+                    {tokens.map((token, ti) => (
+                      <span key={ti} className={token.kind === 'plain' ? undefined : `tok-${token.kind}`}>{token.text}</span>
+                    ))}
+                  </td>
                 </tr>
               )
             })}

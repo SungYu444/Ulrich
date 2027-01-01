@@ -228,7 +228,7 @@ export function InvestigationResultView({ r }: { r: InvestigationResult }) {
             actions={code && <Link className="link text-xs" to={codeHref(r.repository_id, code.path, code.start_line, code.end_line)}>Open in explorer</Link>}
           >
             <p className="narration mb-3 text-sm"><RichText text={r.current_implementation.summary} /><Citations ids={r.current_implementation.citations} /></p>
-            {code && <CodeView content={code.code} firstLine={code.start_line} selection={null} label={`Code excerpt from ${code.path}`} wrap={!!code.language && DOC_LANGUAGES.has(code.language)} />}
+            {code && <CodeView content={code.code} firstLine={code.start_line} selection={null} label={`Code excerpt from ${code.path}`} wrap={!!code.language && DOC_LANGUAGES.has(code.language)} language={code.language} />}
             {code?.truncated && <p className="mt-1 meta">Excerpt truncated.</p>}
           </Card>
 

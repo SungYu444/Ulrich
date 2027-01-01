@@ -369,7 +369,7 @@ or URLs.
 **Known limitations**
 - `related_sources` is not listed separately, because every evidence item is shown in the evidence
   panel.
-- The code view has no syntax highlighting.
+- The code view had no syntax highlighting at the time of this phase. Highlighting was added later.
 - The file tree is not virtualised; 50k files are capped server-side by `MAX_REPO_FILES`.
 
 ## Phase 10 — Testing and evaluation — Verified
@@ -856,5 +856,16 @@ Import resolution stays inside the repository:
 
 **Tests executed on this Linux host:** `uv run pytest -q` → **125 passed**. `ruff check` clean.
 Not verified: real-world Kotlin, Ruby, C or C++ repositories.
+
+## Code browser syntax highlighting
+
+The code view highlights Python, JavaScript, TypeScript, TSX, Go, Java, Rust and C#. Tokens are
+rendered as React text nodes, so repository source is never interpreted as HTML. Unknown languages
+and documentation files stay plain text. Line selection and the dark instrument panel are unchanged.
+Documentation wrapping now uses a fixed table layout so long lines stay inside the code pane on
+narrow screens.
+
+Checked here: `npm test` 19 passed, `oxlint`, `tsc`, `npm run build`, and Playwright 5 passed
+against the fixture repository.
 
 Note: port 8000 may be occupied on this host; manual runs used `--port 8011`.

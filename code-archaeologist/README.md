@@ -219,7 +219,8 @@ keeps documented and undocumented reasons apart, not that it matches a general b
   `docs/progress.md`.
 - **Redaction** is pattern-based and best-effort. Raw commit messages are stored unredacted in the
   database; they are redacted on output.
-- **Code browser** has no syntax highlighting. The VS Code extension is not published to the
+- **Code browser** highlights Python, JavaScript, TypeScript, TSX, Go, Java, Rust and C#. Other
+  languages stay plain text. The VS Code extension is not published to the
   Marketplace, and its webview link clicks were not automated (the link allowlist is unit-tested).
 - **Quality measurement** has been done only on the fixture repository.
 
@@ -229,8 +230,7 @@ keeps documented and undocumented reasons apart, not that it matches a general b
    question set. Fixture results for embeddings and narration are in `docs/evaluation.md`.
 2. Re-measure HNSW recall and latency on large real repositories before considering it as the default.
 3. Add Tree-sitter grammars for further languages through the existing parser interface. Kotlin, Ruby, C and C++ are supported. `.h` files are parsed as C.
-4. Add syntax highlighting in the code browser.
-5. Keep the Docker Compose CI job passing, including fixture indexing through `/repos`.
+4. Keep the Docker Compose CI job passing, including fixture indexing through `/repos`.
 
 ## Running the tests
 
