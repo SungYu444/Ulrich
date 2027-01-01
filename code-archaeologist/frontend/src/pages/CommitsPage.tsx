@@ -21,7 +21,7 @@ function Commits({ repo }: { repo: Repository }) {
   })
   const go = (patch: Record<string, string>) => setSp({ ...Object.fromEntries(sp), ...patch })
   return (
-    <Card title="Commit history">
+    <Card kicker="Log" title="Commit history">
       <form
         className="mb-4 flex flex-wrap items-end gap-2"
         onSubmit={(e) => {
@@ -40,8 +40,8 @@ function Commits({ repo }: { repo: Repository }) {
       {q.data && q.data.length === 0 && <EmptyState title="No commits found" />}
       {q.data && q.data.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="text-xs uppercase text-slate-500">
+          <table className="w-full text-left font-mono text-[12px]">
+            <thead className="kicker">
               <tr>
                 <th scope="col" className="py-2 pr-3">Commit</th>
                 <th scope="col" className="py-2 pr-3">Message</th>
@@ -50,22 +50,22 @@ function Commits({ repo }: { repo: Repository }) {
                 <th scope="col" className="py-2">Change</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[var(--rule)]">
               {q.data.map((c) => (
                 <tr key={c.sha}>
                   <td className="py-1.5 pr-3">
                     <Link className="link font-mono" to={`/repositories/${repo.id}/commits/${c.sha}`}>{shortSha(c.sha)}</Link>
                   </td>
-                  <td className="max-w-xl py-1.5 pr-3">
-                    <span className="line-clamp-1" title={c.summary}>{c.summary}</span>
+                  <td className="max-w-xl py-1.5 pr-3 font-serif text-[13px]">
+                    <span className="block whitespace-normal sm:line-clamp-1" title={c.summary}>{c.summary}</span>
                   </td>
-                  <td className="py-1.5 pr-3 text-slate-600">{c.author_name}</td>
-                  <td className="py-1.5 pr-3 whitespace-nowrap text-slate-600">{formatDate(c.committed_at)}</td>
+                  <td className="py-1.5 pr-3 text-[var(--secondary)]">{c.author_name}</td>
+                  <td className="py-1.5 pr-3 whitespace-nowrap text-[var(--secondary)]">{formatDate(c.committed_at)}</td>
                   <td className="py-1.5">
                     <span className="flex gap-1">
                       {c.is_merge && <Badge tone="violet">merge</Badge>}
                       {c.change_type && <Badge>{c.change_type}</Badge>}
-                      {c.path && c.path !== path && <span className="font-mono text-xs text-slate-500">{c.path}</span>}
+                      {c.path && c.path !== path && <span className="font-mono text-xs text-[var(--secondary)]">{c.path}</span>}
                     </span>
                   </td>
                 </tr>
@@ -97,15 +97,16 @@ function CommitDetailView({ repo, sha }: { repo: Repository; sha: string }) {
     <div className="grid gap-4 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
         <Card
-          title={<span className="font-mono">{c.sha}</span>}
+          kicker={`Evidence / Commit ${shortSha(c.sha)}`}
+          title={<span className="font-mono normal-case tracking-normal">{c.sha}</span>}
           actions={ghUrl && <a className="link text-xs" href={ghUrl} target="_blank" rel="noreferrer noopener">View on GitHub ↗</a>}
         >
           <dl className="mb-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-            <dt className="text-slate-500">Author</dt>
+            <dt className="kicker">Author</dt>
             <dd>{c.author_name ?? '—'}</dd>
-            <dt className="text-slate-500">Committed</dt>
-            <dd>{formatDate(c.committed_at)}</dd>
-            <dt className="text-slate-500">Parents</dt>
+            <dt className="kicker">Committed</dt>
+            <dd className="font-mono text-xs">{formatDate(c.committed_at)}</dd>
+            <dt className="kicker">Parents</dt>
             <dd className="flex flex-wrap gap-2">
               {c.parents.length === 0 && <span>root commit</span>}
               {c.parents.map((p) => (
@@ -114,11 +115,11 @@ function CommitDetailView({ repo, sha }: { repo: Repository; sha: string }) {
               {c.is_merge && <Badge tone="violet">merge commit</Badge>}
             </dd>
           </dl>
-          <pre className="whitespace-pre-wrap break-words rounded bg-slate-50 p-3 font-mono text-sm text-slate-800">{c.message ?? c.summary}</pre>
+          <pre className="whitespace-pre-wrap break-words border border-[var(--rule)] bg-[rgba(55,54,48,.04)] p-3 font-mono text-sm text-[var(--ink)]">{c.message ?? c.summary}</pre>
         </Card>
-        <Card title={`Files changed (${c.files.length})`}>
-          {c.is_merge && <p className="mb-2 text-xs text-slate-500">For merge commits, changes are listed relative to the first parent.</p>}
-          {c.files.length === 0 ? <p className="text-sm text-slate-500">No file changes recorded.</p> : (
+        <Card kicker="Files" title={`Files changed (${c.files.length})`}>
+          {c.is_merge && <p className="mb-2 meta">For merge commits, changes are listed relative to the first parent.</p>}
+          {c.files.length === 0 ? <p className="text-sm text-[var(--secondary)]">No file changes recorded.</p> : (
             <ul className="space-y-1 text-sm">
               {c.files.map((f) => (
                 <li key={`${f.old_path ?? ''}${f.path}`} className="flex flex-wrap items-center gap-2">
@@ -126,10 +127,10 @@ function CommitDetailView({ repo, sha }: { repo: Repository; sha: string }) {
                   {f.change_type === 'D' ? <span className="font-mono text-xs">{f.path}</span> : (
                     <Link className="link font-mono text-xs" to={codeHref(repo.id, f.path)}>{f.path}</Link>
                   )}
-                  {f.old_path && <span className="font-mono text-xs text-slate-500">← {f.old_path}</span>}
+                  {f.old_path && <span className="font-mono text-xs text-[var(--secondary)]">← {f.old_path}</span>}
                   {f.additions !== null && (
-                    <span className="text-xs">
-                      <span className="text-emerald-700">+{f.additions}</span> <span className="text-red-700">−{f.deletions}</span>
+                    <span className="font-mono text-xs">
+                      <span className="text-[#3f4a3c]">+{f.additions}</span> <span className="text-[var(--signal)]">−{f.deletions}</span>
                     </span>
                   )}
                 </li>
@@ -139,24 +140,24 @@ function CommitDetailView({ repo, sha }: { repo: Repository; sha: string }) {
         </Card>
       </div>
       <div className="space-y-4">
-        <Card title="Pull requests">
-          {c.pull_requests === null && <p className="text-sm text-slate-500">GitHub is not configured or synced for this repository.</p>}
-          {c.pull_requests?.length === 0 && <p className="text-sm text-slate-500">No pull request is associated with this commit.</p>}
+        <Card kicker="Discussion" title="Pull requests">
+          {c.pull_requests === null && <p className="text-sm text-[var(--secondary)]">GitHub is not configured or synced for this repository.</p>}
+          {c.pull_requests?.length === 0 && <p className="text-sm text-[var(--secondary)]">No pull request is associated with this commit.</p>}
           <ul className="space-y-2 text-sm">
             {c.pull_requests?.map((p) => (
               <li key={p.number}>
                 <Link className="link" to={`/repositories/${repo.id}/pulls/${p.number}`}>#{p.number} {p.title}</Link>
                 <div className="mt-0.5 flex gap-1">
                   <Badge tone={p.explicit ? 'green' : 'amber'}>{p.explicit ? 'explicit link' : 'inferred link'}</Badge>
-                  <span className="text-xs text-slate-500">{p.sources.join(', ')}</span>
+                  <span className="meta">{p.sources.join(', ')}</span>
                 </div>
               </li>
             ))}
           </ul>
         </Card>
-        <Card title="Issues">
-          {c.issues === null && <p className="text-sm text-slate-500">GitHub is not configured or synced for this repository.</p>}
-          {c.issues?.length === 0 && <p className="text-sm text-slate-500">No issue is linked to this commit.</p>}
+        <Card kicker="Discussion" title="Issues">
+          {c.issues === null && <p className="text-sm text-[var(--secondary)]">GitHub is not configured or synced for this repository.</p>}
+          {c.issues?.length === 0 && <p className="text-sm text-[var(--secondary)]">No issue is linked to this commit.</p>}
           <ul className="space-y-2 text-sm">
             {c.issues?.map((i) => (
               <li key={i.number}>

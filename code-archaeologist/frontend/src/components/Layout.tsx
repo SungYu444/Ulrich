@@ -12,14 +12,16 @@ const NAV = [
 export function Layout({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:shadow">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:border focus:border-[var(--rule)] focus:bg-[var(--paper)] focus:px-3 focus:py-2">
         Skip to main content
       </a>
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+      <header className="app-header">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5">
-          <NavLink to="/" className="flex items-center gap-2 font-semibold text-slate-900">
-            <img src="/favicon.svg" alt="" className="h-6 w-6" />
-            <span>Knowledge Archaeologist</span>
+          <NavLink to="/" className="brand-line">
+            <span className="brand-mark" aria-hidden="true">
+              <img src="/favicon.svg" alt="" className="h-4 w-4" />
+            </span>
+            <span>Ulrich / Knowledge Archaeologist</span>
           </NavLink>
           <nav aria-label="Primary" className="order-3 w-full sm:order-none sm:w-auto">
             <ul className="flex gap-1 overflow-x-auto">
@@ -28,9 +30,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   <NavLink
                     to={n.to}
                     end={n.end}
-                    className={({ isActive }) =>
-                      `block rounded-md px-3 py-1.5 text-sm font-medium ${isActive ? 'bg-indigo-50 text-indigo-800' : 'text-slate-700 hover:bg-slate-100'}`
-                    }
+                    className={({ isActive }) => `nav-link ${isActive ? 'nav-link-active' : ''}`}
                   >
                     {n.label}
                   </NavLink>
@@ -43,9 +43,15 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      <main id="main" tabIndex={-1} className="mx-auto max-w-[1600px] px-4 py-6 focus:outline-none">
+      <main id="main" tabIndex={-1} className="mx-auto max-w-[1600px] px-4 py-7 focus:outline-none">
         {children}
       </main>
+      <footer className="border-t border-[var(--rule)] px-4 py-3">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap justify-between gap-2 overflow-hidden">
+          <span className="kicker">Archive / excavation log</span>
+          <span className="kicker">Evidence before explanation</span>
+        </div>
+      </footer>
     </div>
   )
 }
@@ -59,16 +65,14 @@ const REPO_TABS = [
 
 export function RepoTabs({ id }: { id: string }) {
   return (
-    <nav aria-label="Repository" className="mb-4 border-b border-slate-200">
+    <nav aria-label="Repository" className="mb-4 border-b border-[var(--rule)]">
       <ul className="-mb-px flex gap-1 overflow-x-auto">
         {REPO_TABS.map((t) => (
           <li key={t.label}>
             <NavLink
               to={`/repositories/${id}${t.to ? `/${t.to}` : ''}`}
               end={t.end}
-              className={({ isActive }) =>
-                `block border-b-2 px-3 py-2 text-sm font-medium ${isActive ? 'border-indigo-600 text-indigo-800' : 'border-transparent text-slate-600 hover:text-slate-900'}`
-              }
+              className={({ isActive }) => `repo-tab ${isActive ? 'repo-tab-active' : ''}`}
             >
               {t.label}
             </NavLink>

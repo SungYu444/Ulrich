@@ -5,7 +5,7 @@ import { api } from '../api/client'
 import type { SearchResult } from '../api/types'
 import { RepoSelect } from '../components/RepoSelect'
 import { Badge, Card, EmptyState, ErrorState, PageHeader, Spinner } from '../components/ui'
-import { formatDate } from '../lib/format'
+import { citeIndex, formatDate } from '../lib/format'
 import { SOURCE_LABEL, sourceLink } from '../lib/sources'
 
 function ResultItem({ repoId, r }: { repoId: string; r: SearchResult }) {
@@ -14,20 +14,20 @@ function ResultItem({ repoId, r }: { repoId: string; r: SearchResult }) {
   return (
     <li className="py-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="w-6 text-right text-xs text-slate-400">{r.rank}.</span>
+        <span className="kicker w-6 text-right">{citeIndex(r.rank)}</span>
         <Badge tone={r.source_type === 'pull_request' || r.source_type === 'issue' ? 'violet' : r.source_type === 'commit' ? 'blue' : 'slate'}>
           {SOURCE_LABEL[r.source_type] ?? r.source_type}
         </Badge>
         {link.internal ? <Link className="link font-medium" to={link.internal}>{r.title}</Link> : <span className="font-medium">{r.title}</span>}
         {link.external && <a className="link text-xs" href={link.external} target="_blank" rel="noreferrer noopener">GitHub ↗</a>}
       </div>
-      <p className="ml-8 mt-1 text-xs text-slate-500">
+      <p className="ml-8 mt-1 meta">
         {r.path && <span className="font-mono">{r.path}{r.start_line ? `:${r.start_line}${r.end_line && r.end_line !== r.start_line ? `-${r.end_line}` : ''}` : ''}</span>}
         {r.occurred_at && <span> · {formatDate(r.occurred_at)}</span>}
         {signals.length > 0 && <span> · matched by {signals.map(([k, v]) => `${k} #${v}`).join(', ')}</span>}
         {r.relations.length > 0 && <span> · {r.relations.map((x) => x.type).join(', ')}</span>}
       </p>
-      <pre className="ml-8 mt-1 max-h-32 overflow-hidden whitespace-pre-wrap break-words font-sans text-sm text-slate-700">{r.snippet}</pre>
+      <pre className="ml-8 mt-1 max-h-32 overflow-hidden whitespace-pre-wrap break-words font-mono text-[12px] text-[var(--secondary)]">{r.snippet}</pre>
     </li>
   )
 }
@@ -57,9 +57,9 @@ export function SearchPage() {
   }
   return (
     <>
-      <PageHeader title="Search" subtitle="Hybrid retrieval (full-text, keyword, vector and history/link signals fused with reciprocal rank fusion). No LLM involved." />
+      <PageHeader kicker="Archive / Search" title="Search" subtitle="Hybrid retrieval (full-text, keyword, vector and history/link signals fused with reciprocal rank fusion). No LLM involved." />
       <div className="grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
-        <Card title="Query">
+        <Card kicker="Query slip" title="Query">
           <form onSubmit={submit} className="space-y-3" role="search">
             <RepoSelect value={form.repository_id} onChange={(v) => setForm({ ...form, repository_id: v })} />
             <div>
@@ -77,14 +77,14 @@ export function SearchPage() {
             <button type="submit" className="btn-primary" disabled={!form.repository_id || !form.query.trim()}>Search</button>
           </form>
         </Card>
-        <Card title={q.data ? `${q.data.results.length} results` : 'Results'} actions={q.data && <span className="text-xs text-slate-500">{q.data.timings_ms.total_ms} ms</span>}>
+        <Card kicker="Finds" title={q.data ? `${q.data.results.length} results` : 'Results'} actions={q.data && <span className="meta">{q.data.timings_ms.total_ms} ms</span>}>
           {!enabled && <EmptyState title="Enter a query">Choose a repository and describe what you are looking for.</EmptyState>}
           {q.isLoading && <Spinner label="Searching…" />}
           {q.isError && <ErrorState error={q.error} onRetry={() => void q.refetch()} />}
-          {q.data?.warnings.map((w) => <p key={w} className="mb-2 rounded bg-amber-50 p-2 text-xs text-amber-900">{w}</p>)}
+          {q.data?.warnings.map((w) => <p key={w} className="mb-2 border border-[rgba(154,118,98,.4)] bg-[rgba(154,118,98,.08)] p-2 text-xs text-[var(--ink)]">{w}</p>)}
           {q.data && q.data.results.length === 0 && <EmptyState title="No evidence matched this query" />}
           {q.data && q.data.results.length > 0 && (
-            <ol className="divide-y divide-slate-100">
+            <ol className="divide-y divide-[var(--rule)]">
               {q.data.results.map((r) => <ResultItem key={`${r.source_type}:${r.source_key}`} repoId={params.repository_id} r={r} />)}
             </ol>
           )}

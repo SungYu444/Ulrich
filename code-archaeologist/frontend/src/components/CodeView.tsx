@@ -32,20 +32,21 @@ export function CodeView({ content, selection, onSelect, label, firstLine = 1 }:
   }
 
   return (
-    <div ref={ref} className="max-h-[70vh] overflow-auto rounded-md border border-slate-200 bg-white" role="region" aria-label={label} tabIndex={0}>
-      <table className="w-full border-collapse font-mono text-[13px] leading-5">
+    <div ref={ref} className="instrument max-h-[70vh] overflow-auto" role="region" aria-label={label} tabIndex={0}>
+      <p className="kicker px-4 pt-3 text-[rgba(214,208,197,.62)]">Instrument / code stratum</p>
+      <table className="mt-2 w-full border-collapse font-mono text-[13px] leading-5">
         <tbody>
           {lines.map((text, i) => {
             const n = i + firstLine
             const sel = selection && n >= selection.start && n <= selection.end
             return (
-              <tr key={n} data-line={n} className={sel ? 'bg-amber-100' : undefined}>
-                <td className="w-12 select-none border-r border-slate-100 pr-2 text-right align-top text-slate-400">
+              <tr key={n} data-line={n} className={sel ? 'bg-[rgba(154,118,98,.28)]' : undefined}>
+                <td className="w-12 select-none border-r border-[rgba(214,208,197,.16)] pr-2 text-right align-top text-[rgba(214,208,197,.45)]">
                   {onSelect ? (
                     <button
                       type="button"
                       tabIndex={-1}
-                      className="w-full text-right hover:text-indigo-700"
+                      className="w-full text-right hover:text-[var(--water)]"
                       aria-label={`Select line ${n}`}
                       onClick={(e) => click(n, e.shiftKey)}
                     >
@@ -53,7 +54,7 @@ export function CodeView({ content, selection, onSelect, label, firstLine = 1 }:
                     </button>
                   ) : n}
                 </td>
-                <td className="whitespace-pre px-3 text-slate-800">{text || ' '}</td>
+                <td className="whitespace-pre px-3 text-[var(--cream)]">{text || ' '}</td>
               </tr>
             )
           })}

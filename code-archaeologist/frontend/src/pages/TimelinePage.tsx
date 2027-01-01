@@ -5,7 +5,7 @@ import { api } from '../api/client'
 import type { RangeHistoryCommit, Repository } from '../api/types'
 import { RepoShell } from '../components/RepoShell'
 import { Badge, Card, EmptyState, ErrorState, Spinner } from '../components/ui'
-import { formatDate, shortSha } from '../lib/format'
+import { citeIndex, formatDate, shortSha } from '../lib/format'
 import { codeHref } from '../lib/sources'
 
 const REASON_LABEL: Record<string, string> = {
@@ -20,8 +20,8 @@ function Associations({ repoId, sha }: { repoId: string; sha: string }) {
   if (q.isLoading) return <Spinner label="Loading associations…" />
   if (q.isError) return <ErrorState error={q.error} />
   const c = q.data!
-  if (c.pull_requests === null) return <p className="text-xs text-slate-500">GitHub not configured or not synced.</p>
-  if (!c.pull_requests.length && !c.issues?.length) return <p className="text-xs text-slate-500">No associated pull request or issue.</p>
+  if (c.pull_requests === null) return <p className="meta">GitHub not configured or not synced.</p>
+  if (!c.pull_requests.length && !c.issues?.length) return <p className="meta">No associated pull request or issue.</p>
   return (
     <ul className="space-y-1 text-sm">
       {c.pull_requests.map((p) => (
@@ -40,23 +40,23 @@ function Associations({ repoId, sha }: { repoId: string; sha: string }) {
   )
 }
 
-function TimelineItem({ repoId, c, introducedBy }: { repoId: string; c: RangeHistoryCommit; introducedBy: string | null }) {
+function TimelineItem({ repoId, c, introducedBy, index }: { repoId: string; c: RangeHistoryCommit; introducedBy: string | null; index: number }) {
   const [open, setOpen] = useState(false)
   const introduced = c.sha === introducedBy
   return (
-    <li className="relative pb-5 pl-6">
-      <span aria-hidden="true" className={`absolute left-0 top-1.5 h-3 w-3 rounded-full ring-4 ring-white ${introduced ? 'bg-emerald-600' : c.reasons.includes('modified_lines') ? 'bg-indigo-600' : 'bg-slate-300'}`} />
+    <li data-introduced={introduced ? 'true' : undefined}>
       <div className="flex flex-wrap items-baseline gap-2">
-        <time className="text-xs text-slate-500" dateTime={c.committed_at}>{formatDate(c.committed_at)}</time>
+        <span className="kicker">{citeIndex(index)}</span>
+        <time className="meta" dateTime={c.committed_at}>{formatDate(c.committed_at)}</time>
         <Link className="link font-mono text-xs" to={`/repositories/${repoId}/commits/${c.sha}`}>{shortSha(c.sha)}</Link>
-        <span className="font-medium text-slate-900">{c.summary}</span>
-        {c.author_name && <span className="text-xs text-slate-500">{c.author_name}</span>}
+        <span className="font-medium text-[var(--ink)]">{c.summary}</span>
+        {c.author_name && <span className="meta">{c.author_name}</span>}
       </div>
       <div className="mt-1 flex flex-wrap gap-1">
         {introduced && <Badge tone="green">introduced</Badge>}
         {c.is_merge && <Badge tone="violet">merge</Badge>}
         {c.reasons.map((r) => <Badge key={r}>{REASON_LABEL[r] ?? r}</Badge>)}
-        <button type="button" className="ml-1 text-xs text-indigo-700 hover:underline" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <button type="button" className="ml-1 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--water-ink)] hover:text-[var(--water)] hover:underline" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           {open ? 'Hide' : 'Show'} PRs & issues
         </button>
       </div>
@@ -80,7 +80,7 @@ function Timeline({ repo }: { repo: Repository }) {
   })
   return (
     <div className="space-y-4">
-      <Card title="Historical timeline">
+      <Card kicker="Trace" title="Historical timeline">
         <form
           className="flex flex-wrap items-end gap-2"
           onSubmit={(e) => {
@@ -102,27 +102,28 @@ function Timeline({ repo }: { repo: Repository }) {
           </div>
           <button type="submit" className="btn-secondary">Trace</button>
         </form>
-        <p className="mt-2 text-xs text-slate-500">Tip: select a symbol or lines in the explorer and choose “Open full timeline”.</p>
+        <p className="mt-2 meta">Tip: select a symbol or lines in the explorer and choose “Open full timeline”.</p>
       </Card>
       {!enabled && <EmptyState title="Choose code to trace">Enter a file and line range, or open a timeline from the explorer.</EmptyState>}
       {q.isLoading && <Spinner label="Tracing history (git log -L / blame)…" />}
       {q.isError && <ErrorState error={q.error} />}
       {q.data && (
         <Card
+          kicker="Strata / newest first"
           title={
             <span>
-              <Link className="link font-mono" to={codeHref(repo.id, q.data.path, q.data.start_line, q.data.end_line)}>
+              <Link className="link font-mono normal-case tracking-normal" to={codeHref(repo.id, q.data.path, q.data.start_line, q.data.end_line)}>
                 {q.data.path}:{q.data.start_line}-{q.data.end_line}
               </Link>{' '}
               — {q.data.commits.length} commits
             </span>
           }
         >
-          {q.data.path_history.length > 1 && <p className="mb-3 text-xs text-slate-600">Path history: {q.data.path_history.join(' ← ')}</p>}
-          {q.data.warnings.map((w) => <p key={w} className="mb-2 text-xs text-amber-800">{w}</p>)}
+          {q.data.path_history.length > 1 && <p className="mb-3 meta">Path history: {q.data.path_history.join(' ← ')}</p>}
+          {q.data.warnings.map((w) => <p key={w} className="mb-2 text-xs text-[#6d5344]">{w}</p>)}
           {q.data.commits.length === 0 ? <EmptyState title="No commits found for this range" /> : (
-            <ol className="relative ml-1.5 border-l border-slate-200 pl-0" aria-label="Commits, newest first">
-              {q.data.commits.map((c) => <TimelineItem key={c.sha} repoId={repo.id} c={c} introducedBy={q.data.introduced_by} />)}
+            <ol className="strata" aria-label="Commits, newest first">
+              {q.data.commits.map((c, i) => <TimelineItem key={c.sha} repoId={repo.id} c={c} introducedBy={q.data.introduced_by} index={i + 1} />)}
             </ol>
           )}
         </Card>
