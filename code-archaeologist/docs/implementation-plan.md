@@ -10,7 +10,7 @@
     Python package (real PostgreSQL binaries with pgvector bundled) when Docker is unavailable.
     See `docs/decisions/0007-embedded-postgres-for-dev-and-tests.md`.
   - `docker-compose.yml` is provided for hosts with Docker; it could not be executed on the
-    development machine and is marked as unverified in `docs/progress.md` until it is.
+    development machine. It was verified later; see `docs/progress.md`.
 
 ## Delivery strategy
 
