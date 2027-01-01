@@ -4,16 +4,16 @@ import { getReady } from '../api/http'
 export function SystemStatus() {
   const { data, isLoading, isError } = useQuery({ queryKey: ['ready'], queryFn: getReady, refetchInterval: 15000 })
   let label = 'Checking backend…'
-  let tone = 'bg-slate-200 text-slate-700'
+  let tone = 'border-[var(--rule)] text-[var(--secondary)]'
   if (isError) {
     label = 'Backend unreachable'
-    tone = 'bg-red-100 text-red-800'
+    tone = 'border-[rgba(195,77,60,.4)] text-[var(--signal)]'
   } else if (!isLoading && data) {
     label = data.status === 'ready' ? 'Backend ready' : 'Database unavailable'
-    tone = data.status === 'ready' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+    tone = data.status === 'ready' ? 'border-[rgba(115,118,109,.4)] text-[var(--ink)]' : 'border-[rgba(154,118,98,.45)] text-[#6d5344]'
   }
   return (
-    <span role="status" className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${tone}`}>
+    <span role="status" className={`inline-flex items-center border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.04em] ${tone}`}>
       {label}
     </span>
   )
