@@ -55,6 +55,33 @@ def test_loopback_detection_for_local_providers():
     assert not is_loopback_url("http://10.0.0.5:11434") and not is_loopback_url("https://ollama.example.com")
 
 
+def test_ollama_missing_model_is_a_clear_error(monkeypatch):
+    from app.config import Settings
+    from app.errors import AppError
+    from app.retrieval.embeddings import OllamaEmbedder
+
+    class FakeResp:
+        status_code = 404
+        reason_phrase = "Not Found"
+        text = '{"error":"model \'BAAI/bge-small-en-v1.5\' not found"}'
+
+        def json(self):
+            return {"error": "model 'BAAI/bge-small-en-v1.5' not found"}
+
+    monkeypatch.setattr("app.retrieval.embeddings.httpx.post", lambda *a, **k: FakeResp())
+    settings = Settings(embedding_provider="ollama", embedding_model="BAAI/bge-small-en-v1.5",
+                        ollama_base_url="http://127.0.0.1:11434")
+    embedder = OllamaEmbedder(settings)
+    try:
+        embedder.embed(["probe"])
+        raise AssertionError("expected embedding_unavailable")
+    except AppError as exc:
+        assert exc.code == "embedding_unavailable"
+        assert "Ollama embed failed (404)" in exc.message
+        assert "BAAI/bge-small-en-v1.5" in exc.message
+        assert "EMBEDDING_MODEL" in exc.message
+
+
 def test_remote_ollama_refused_without_cloud_opt_in(monkeypatch):
     monkeypatch.setenv("EMBEDDING_PROVIDER", "ollama")
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://203.0.113.10:11434")

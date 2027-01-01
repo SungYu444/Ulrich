@@ -55,7 +55,7 @@ not occur. If it does, check that the registered path is the repository root.
 | A warning about "text addressed to an AI system" | The evidence contained a likely prompt injection. It was shown as data and excluded from rationale. |
 | 400 `llm_not_configured` | You chose the `llm` narrator with `LLM_PROVIDER=none`. Use the deterministic narrator, or configure a provider. |
 | 403 `remote_ai_not_allowed` | The LLM or Ollama URL is not local. Sending repository text off-host needs `ALLOW_CLOUD_LLM=true`, plus `allow_cloud_llm` on both the repository and the request. |
-| 400 `embedding_unavailable` | `EMBEDDING_PROVIDER=fastembed` without the extra. Run `uv sync --extra fastembed`. |
+| 400 `embedding_unavailable` | `EMBEDDING_PROVIDER=fastembed` without the extra, or Ollama rejected the embed request. Run `uv sync --extra fastembed`, or set `EMBEDDING_MODEL` to an installed Ollama embedding model such as `all-minilm`. The default model id is for fastembed. |
 | After changing `EMBEDDING_PROVIDER`, vector signals disappear | Rows are only compared with embeddings from the active model. Re-index (`{"full": true}`) to re-embed. |
 | `[REDACTED:…]` appears in code or messages | A secret pattern was detected and redacted on purpose. The original text stays in your repository. |
 

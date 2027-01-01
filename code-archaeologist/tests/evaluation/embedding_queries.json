@@ -1,0 +1,67 @@
+{
+  "name": "embedding-fixture",
+  "description": "Small untargeted query set for comparing embedding providers on the deterministic fixture repository. Gold labels were written from the fixture construction. 'lexical' queries share tokens with the gold source; 'paraphrase' queries avoid those tokens so a purely lexical embedder has less to match. Queries are untargeted so history and target generators do not dominate ranking.",
+  "repository": {"kind": "fixture"},
+  "queries": [
+    {
+      "id": "L1",
+      "kind": "lexical",
+      "query": "authorization bypass in streaming export",
+      "relevant": ["commit:security", "path:docs/adr/0002-manual-permission-check-for-export.md"]
+    },
+    {
+      "id": "L2",
+      "kind": "lexical",
+      "query": "Where is the NOTES_API_TOKEN setting documented?",
+      "relevant": ["path:docs/configuration.md"]
+    },
+    {
+      "id": "L3",
+      "kind": "lexical",
+      "query": "Rename permissions module to authz",
+      "relevant": ["commit:rename"]
+    },
+    {
+      "id": "L4",
+      "kind": "lexical",
+      "query": "require_auth decorator authorization ADR",
+      "relevant": ["path:docs/adr/0001-decorator-authorization.md"]
+    },
+    {
+      "id": "P1",
+      "kind": "paraphrase",
+      "query": "Why can an unauthenticated caller download every stored note at once?",
+      "relevant": ["commit:security", "path:docs/adr/0002-manual-permission-check-for-export.md"]
+    },
+    {
+      "id": "P2",
+      "kind": "paraphrase",
+      "query": "Which design note says access rules belong next to each route?",
+      "relevant": ["path:docs/adr/0001-decorator-authorization.md"]
+    },
+    {
+      "id": "P3",
+      "kind": "paraphrase",
+      "query": "Where is the credential for the upstream service described?",
+      "relevant": ["path:docs/configuration.md"]
+    },
+    {
+      "id": "P4",
+      "kind": "paraphrase",
+      "query": "Why was the file that maps roles to allowed actions given a different name?",
+      "relevant": ["commit:rename"]
+    },
+    {
+      "id": "P5",
+      "kind": "paraphrase",
+      "query": "What happened to the old dashboard date helper?",
+      "relevant": ["commit:delete"]
+    },
+    {
+      "id": "P6",
+      "kind": "paraphrase",
+      "query": "How long do cached rendered notes remain usable after the later settings edit?",
+      "relevant": ["commit:undocumented", "commit:cache"]
+    }
+  ]
+}

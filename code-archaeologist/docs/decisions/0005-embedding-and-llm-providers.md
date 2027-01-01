@@ -11,7 +11,8 @@ Embedding providers (`EMBEDDING_PROVIDER`):
   vector. No downloads, fully local, lexical rather than semantic.
 - `fastembed`: local ONNX model (default `BAAI/bge-small-en-v1.5`, 384-dim). Optional extra; downloads
   model weights once from Hugging Face.
-- `ollama`: local Ollama server embeddings endpoint (dimension must be 384; mismatches are rejected).
+- `ollama`: local Ollama server embeddings endpoint. `EMBEDDING_MODEL` must be an Ollama model name
+  (for example `all-minilm`, 384-d). The fastembed default id is not valid for Ollama.
 - `none`: no vectors; retrieval uses FTS, keyword, and graph only.
 
 LLM providers (`LLM_PROVIDER`): `none` (default), `ollama`, `openai_compatible`.
@@ -20,4 +21,6 @@ Non-local providers additionally require `ALLOW_CLOUD_LLM=true` **and** a per-re
 
 ## Consequences
 
-The embedding dimension is fixed at 384 by migration; changing it requires a migration and re-embedding.
+The hash and default fastembed models are 384-dimensional. The vector column itself has no fixed
+dimension (ADR 0008). After the 2026-12-25 fixture comparison, `hash` remains the default: targeted
+recall@10 was already 1.0, and hash needs no download. See `docs/evaluation.md`.
