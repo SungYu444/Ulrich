@@ -5,8 +5,8 @@ There are two ways to run the application:
 - **A. Native development.** This works without Docker and is the verified path. The commands
   below were run on Windows 11 with PowerShell. The same steps work on macOS and Linux with
   `export` instead of `$env:`.
-- **B. Docker Compose.** It is provided, but it is *unverified*, because no Docker runtime was
-  available in the development environment. See `docs/progress.md`.
+- **B. Docker Compose.** Verified on Linux with Docker Engine 29 and Compose v2. See
+  `docs/progress.md`.
 
 ## Prerequisites
 
@@ -104,12 +104,21 @@ LLM narration is optional, and the deterministic narrator is the default. Embedd
 compared on the fixture (`docs/evaluation.md`); hash remains the default. The LLM narrator has not
 been evaluated yet.
 
-## B. Docker Compose (unverified)
+## B. Docker Compose
+
+Verified on Linux with Docker Engine 29 and Compose v2 (`docs/progress.md`). From this
+directory, copy the template and edit it if you need to override a default:
 
 ```bash
-cp .env.example .env          # set REPOS_DIR to the folder containing repositories to index
+cp .env.example .env
 docker compose up --build
 ```
+
+`.env` is gitignored. `.env.example` is the committed template and is safe to copy as-is:
+secrets are left unset, and `OLLAMA_BASE_URL` is left unset so Compose keeps
+`http://host.docker.internal:11434`. You can skip the copy; Compose then uses the defaults in
+`docker-compose.yml`. Set `REPOS_DIR` in `.env` to the host directory of repositories to index.
+The default mount is `./tests/fixtures`, read-only at `/repos`.
 
 This starts `db` (`pgvector/pgvector:pg16`), `backend` (which runs `alembic upgrade head` and then
 uvicorn on port 8000) and `frontend` (Vite on port 5173). All ports bind to `127.0.0.1`.
@@ -118,8 +127,12 @@ such as `/repos/myproject`.
 
 ## Environment variables
 
-Every setting comes from `backend/app/config.py` and can be set in the environment or in
-`backend/.env`.
+Every setting comes from `backend/app/config.py`. The same names, with safe defaults, are in
+`.env.example`. Native commands run from `backend/`, so pydantic-settings reads `backend/.env`
+(copy the template there, or export the variables). Compose reads `.env` in this directory for
+`${VAR}` substitution and passes that file to the backend container. Compose replaces
+`DATABASE_URL`, `ALLOWED_REPO_ROOTS` and `CORS_ORIGINS` for the backend service, and uses
+`http://host.docker.internal:11434` for `OLLAMA_BASE_URL` when that variable is unset.
 
 | Variable | Default | Purpose |
 |---|---|---|
