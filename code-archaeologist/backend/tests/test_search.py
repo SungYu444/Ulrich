@@ -52,6 +52,7 @@ def test_rrf_fusion_math_and_weights():
 def test_loopback_detection_for_local_providers():
     assert is_loopback_url("http://localhost:11434") and is_loopback_url("http://127.0.0.1:11434")
     assert is_loopback_url("http://[::1]:11434")
+    assert is_loopback_url("http://host.docker.internal:11434")
     assert not is_loopback_url("http://10.0.0.5:11434") and not is_loopback_url("https://ollama.example.com")
 
 

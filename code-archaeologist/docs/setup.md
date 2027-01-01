@@ -5,7 +5,8 @@ There are two ways to run the application:
 - **A. Native development.** This works without Docker and is the verified path. The commands
   below were run on Windows 11 with PowerShell. The same steps work on macOS and Linux with
   `export` instead of `$env:`.
-- **B. Docker Compose.** Verified on Linux with Docker Engine 29 and Compose v2. See
+- **B. Docker Compose.** Brings up `db`, `backend` and `frontend`. Indexing through the `/repos`
+  mount and a live Ollama call from the backend container were verified on a Docker host; see
   `docs/progress.md`.
 
 ## Prerequisites
@@ -107,7 +108,7 @@ deterministic narrator remain the defaults.
 ## B. Docker Compose
 
 Verified on Linux with Docker Engine 29 and Compose v2 (`docs/progress.md`). From this
-directory, copy the template and edit it if you need to override a default:
+directory, optionally copy the template and edit it if you need to override a default:
 
 ```bash
 cp .env.example .env
@@ -123,7 +124,14 @@ The default mount is `./tests/fixtures`, read-only at `/repos`.
 This starts `db` (`pgvector/pgvector:pg16`), `backend` (which runs `alembic upgrade head` and then
 uvicorn on port 8000) and `frontend` (Vite on port 5173). All ports bind to `127.0.0.1`.
 Repositories are mounted read-only at `/repos`, and `ALLOWED_REPO_ROOTS=/repos`, so register paths
-such as `/repos/myproject`.
+such as `/repos/myproject`. Generate the demo fixture into the default mount with
+`python scripts/make_fixture_repo.py tests/fixtures/generated/fixture --force`, then register
+`/repos/generated/fixture`.
+
+Ollama stays on the host. Compose sets `OLLAMA_BASE_URL=http://host.docker.internal:11434` and
+maps that hostname to the host gateway. Start Ollama so it accepts connections from Docker, for
+example `OLLAMA_HOST=0.0.0.0:11434`. The backend treats `host.docker.internal` as a local
+endpoint.
 
 ## Environment variables
 
@@ -159,7 +167,7 @@ Every setting comes from `backend/app/config.py`. The same names, with safe defa
 | `LLM_PROVIDER` | `none` | `none`, `ollama` or `openai_compatible`. |
 | `LLM_MODEL` / `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_TIMEOUT_SECONDS` / `LLM_MAX_TOKENS` | `llama3.1` / unset / unset / `120` / `1024` | LLM narrator settings. `LLM_MAX_TOKENS` caps generation so a model that does not stop cannot fill the context window. |
 | `ALLOW_CLOUD_LLM` | `false` | Global gate before any repository text may leave the host. |
-| `OLLAMA_BASE_URL` | `http://localhost:11434` | A non-local URL requires `ALLOW_CLOUD_LLM`. |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | Compose defaults to `http://host.docker.internal:11434`. Loopback and `host.docker.internal` are local; any other host requires `ALLOW_CLOUD_LLM`. |
 | `GITHUB_TOKEN` | unset | Optional read-only token. Never returned by the API or logged. |
 | `GITHUB_API_URL` | `https://api.github.com` | Must be https. |
 | `GITHUB_MAX_PAGES` / `GITHUB_MAX_PR_DETAILS` | `50` / `500` | Limits per sync. |

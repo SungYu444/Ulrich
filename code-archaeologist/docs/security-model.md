@@ -36,7 +36,7 @@
 | None (default) | Nothing. All indexing, search, and explanation is local. |
 | GitHub sync (opt-in per repo) | Requests to `api.github.com` for the configured owner/repo; the token if configured. No repository content is uploaded. |
 | `fastembed` embeddings | Model weights downloaded once from Hugging Face; no repository content is sent. |
-| `ollama` (LLM or embeddings) | Evidence text (redacted) sent to the configured Ollama URL (normally localhost). |
+| `ollama` (LLM or embeddings) | Evidence text (redacted) sent to the configured Ollama URL (localhost, or `host.docker.internal` from Compose). |
 | `openai_compatible` LLM | Question and redacted evidence excerpts sent to the configured endpoint, only if `ALLOW_CLOUD_LLM=true` and the repository has `allow_cloud_llm=true`. |
 | VS Code extension | Repository id, relative path, line range and question are sent to the configured backend URL. No file content is sent. Links open only for the web UI origin or `https://github.com`. The API key is kept in VS Code SecretStorage. |
 

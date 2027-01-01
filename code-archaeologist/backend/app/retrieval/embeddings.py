@@ -5,8 +5,9 @@
   sub-words, *not* deep semantics; it exists so vector retrieval works with zero downloads.
 * ``fastembed``: local ONNX model (optional extra ``archaeologist[fastembed]``); the model is
   downloaded once from Hugging Face, after which no data leaves the machine.
-* ``ollama``: local Ollama ``/api/embed``. A non-loopback Ollama URL is refused unless
+* ``ollama``: local Ollama ``/api/embed``. A non-local Ollama URL is refused unless
   ``ALLOW_CLOUD_LLM=true`` because repository text would leave the machine.
+  ``host.docker.internal`` is treated as local: Compose uses it to reach Ollama on the Docker host.
   ``EMBEDDING_MODEL`` must be an Ollama model name (for example ``all-minilm``), not the
   fastembed Hugging Face id.
 * ``none``: disables the vector candidate generator.
@@ -86,8 +87,10 @@ class FastEmbedEmbedder:
 
 
 def is_loopback_url(url: str) -> bool:
+    """True when the URL stays on this machine, including the Docker host alias."""
     host = (urlparse(url).hostname or "").lower()
-    if host == "localhost":
+    # localhost and host.docker.internal (Compose → Docker host) are local.
+    if host in {"localhost", "host.docker.internal"}:
         return True
     try:
         return ipaddress.ip_address(host).is_loopback

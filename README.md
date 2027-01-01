@@ -214,9 +214,9 @@ keeps documented and undocumented reasons apart, not that it matches a general b
   branch cannot yet be chosen as input.
 - **GitHub coverage.** GitHub links created only through the UI (no text reference) are not
   captured, and PR commit lists are capped at 250 by GitHub's API.
-- **Docker Compose** was verified on Linux (Docker Engine 29, Compose v2): `db` and `backend`
-  healthy, the frontend serving, and `/health` and `/ready` returning 200. The GitHub Actions
-  workflow has not been run yet.
+- **Docker Compose** brings up the database, API and frontend. Indexing through `/repos` and a
+  live Ollama embedding call from the backend container were verified on a Docker host; see
+  `code-archaeologist/docs/progress.md`.
 - **Redaction** is pattern-based and best-effort. Raw commit messages are stored unredacted in the
   database; they are redacted on output.
 - **Code browser** has no syntax highlighting. The VS Code extension is not published to the
@@ -232,7 +232,7 @@ keeps documented and undocumented reasons apart, not that it matches a general b
 3. Allow an explicit commit or branch as investigation input.
 4. Add Tree-sitter grammars for further languages (Kotlin, Ruby, C/C++ and others) through the existing parser interface. Java, Rust and C# are supported.
 5. Add syntax highlighting in the code browser.
-6. Run the CI workflow on GitHub.
+6. Keep the Docker Compose CI job passing, including fixture indexing through `/repos`.
 
 ## Running the tests
 

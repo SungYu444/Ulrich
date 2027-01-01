@@ -135,3 +135,51 @@ jobs:
         if: failure()
         working-directory: code-archaeologist
         run: tail -n 200 backend.log frontend.log || true
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: code-archaeologist
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv python install 3.12
+      - name: Build fixture repository
+        run: uv run --project backend python scripts/make_fixture_repo.py tests/fixtures/generated/fixture --force
+      - name: Build and start Compose
+        run: docker compose up --build -d
+      - name: Wait for health and readiness
+        run: |
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:8000/ready && break; sleep 2; done
+          curl -fsS http://127.0.0.1:8000/health
+          curl -fsS http://127.0.0.1:8000/ready
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:5173 >/dev/null && break; sleep 2; done
+          curl -fsS -o /dev/null http://127.0.0.1:5173/
+      - name: Index fixture through the /repos mount
+        run: |
+          repo=$(curl -fsS -H 'Content-Type: application/json' \
+            -d '{"path":"/repos/generated/fixture","name":"fixture"}' \
+            http://127.0.0.1:8000/api/repositories)
+          id=$(python3 -c "import json,sys; print(json.loads(sys.argv[1])['id'])" "$repo")
+          curl -fsS -H 'Content-Type: application/json' -d '{}' \
+            "http://127.0.0.1:8000/api/repositories/${id}/index"
+          for i in $(seq 1 60); do
+            status=$(curl -fsS "http://127.0.0.1:8000/api/repositories/${id}/index-status")
+            job=$(python3 -c "import json,sys; d=json.loads(sys.argv[1]); print((d.get('jobs') or [{}])[0].get('status') or '')" "$status")
+            echo "index status: $job"
+            [ "$job" = "succeeded" ] && break
+            [ "$job" = "failed" ] && echo "$status" && exit 1
+            sleep 2
+          done
+          test "$job" = "succeeded"
+          curl -fsS "http://127.0.0.1:8000/api/repositories/${id}/files" | python3 -c "import json,sys; files=json.load(sys.stdin); assert len(files) >= 10, len(files)"
+      - name: Show Compose logs on failure
+        if: failure()
+        run: docker compose ps -a && docker compose logs --tail 200
+      - name: Stop Compose
+        if: always()
+        run: docker compose down -v
