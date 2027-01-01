@@ -26,7 +26,7 @@ function GithubCard({ repo }: { repo: Repository }) {
       {status.isError && <ErrorState error={status.error} />}
       {s && (
         <div className="space-y-3 text-sm">
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+          <dl className="meta-grid">
             <dt className="kicker">Repository</dt>
             <dd>{s.github ?? 'not configured'}</dd>
             <dt className="kicker">Token</dt>

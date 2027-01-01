@@ -44,17 +44,17 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
 
 export function Card({ title, kicker, actions, children, className = '' }: { title?: ReactNode; kicker?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`panel ${className}`}>
+    <section className={`panel min-w-0 ${className}`}>
       {(title || actions || kicker) && (
         <div className="panel-head">
-          <div className="min-w-0">
-            {kicker && <p className="catalog-stamp mb-1">{kicker}</p>}
+          <div className="panel-heading">
+            {kicker && <p className="catalog-stamp mb-1.5">{kicker}</p>}
             {title && <h2 className="panel-title">{title}</h2>}
           </div>
-          {actions}
+          {actions && <div className="panel-actions">{actions}</div>}
         </div>
       )}
-      <div className="p-4">{children}</div>
+      <div className="min-w-0 p-4">{children}</div>
     </section>
   )
 }

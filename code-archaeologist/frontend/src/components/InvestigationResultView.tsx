@@ -5,8 +5,11 @@ import { codeHref, LINK_CLASS_LABEL, SOURCE_LABEL, sourceLink } from '../lib/sou
 import { useCitations } from '../lib/citations'
 import { CitationProvider, Citations } from './Citations'
 import { CodeView } from './CodeView'
+import { PathText } from './PathText'
 import { Badge, Card } from './ui'
 import { citeIndex, CONFIDENCE, formatDate, type Tone } from '../lib/format'
+
+const DOC_LANGUAGES = new Set(['markdown', 'rst', 'asciidoc', 'text'])
 
 /** Renders `backtick` spans as inline code. Text is never interpreted as HTML. */
 export function RichText({ text }: { text: string }) {
@@ -38,8 +41,8 @@ function ClaimList({ claims }: { claims: Claim[] }) {
       {claims.map((c, i) => {
         const k = CLAIM_KIND[c.kind] ?? CLAIM_KIND.fact
         return (
-          <li key={i} className="flex gap-2 text-sm leading-6" data-claim-kind={c.kind}>
-            <span className="w-24 shrink-0 pt-0.5"><Badge tone={k.tone}>{k.label}</Badge></span>
+          <li key={i} className="claim-row text-sm leading-6" data-claim-kind={c.kind}>
+            <span className="claim-kind"><Badge tone={k.tone}>{k.label}</Badge></span>
             <span className="narration min-w-0">
               <RichText text={c.text} />
               <Citations ids={c.citations} />
@@ -71,7 +74,7 @@ function Explanation({ claims }: { claims: Claim[] }) {
           <h3 className="kicker mb-2">What the history shows</h3>
           <ClaimList claims={shown} />
           {facts.length > FACTS_SHOWN && (
-            <button type="button" className="mt-2 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--water-ink)] hover:text-[var(--water)] hover:underline" aria-expanded={all} onClick={() => setAll((x) => !x)}>
+            <button type="button" className="mt-2 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--water-ink)] hover:text-[var(--umber)] hover:underline" aria-expanded={all} onClick={() => setAll((x) => !x)}>
               {all ? 'Show fewer facts' : `Show all ${facts.length} facts`}
             </button>
           )}
@@ -89,7 +92,7 @@ function RationaleList({ items, empty }: { items: RationaleItem[]; empty: string
         <li key={i} className="border-l border-[var(--clay)] pl-3 text-sm">
           <blockquote className="narration text-[var(--ink)]">“<RichText text={r.text} />”</blockquote>
           <p className="mt-1 meta">
-            — {r.source_title} <span className="text-[var(--muted)]">({r.basis.replace(/_/g, ' ')})</span>
+            — {r.source_title} <span className="text-[var(--secondary)]">({r.basis.replace(/_/g, ' ')})</span>
             <Citations ids={r.citations} />
           </p>
         </li>
@@ -107,10 +110,10 @@ function EvidenceCard({ e, index }: { e: Evidence; index: number }) {
   const source = (SOURCE_LABEL[e.source_type] ?? e.source_type).toUpperCase()
   const key = e.source_type === 'commit' ? e.source_key.slice(0, 7) : e.source_key
   return (
-    <li id={`ev-${e.id}`} className={`scroll-mt-20 border p-3 ${isHi ? 'border-[var(--water)] bg-[rgba(76,141,165,.1)]' : 'border-[var(--rule)] bg-[var(--panel)]'}`}>
+    <li id={`ev-${e.id}`} className={`scroll-mt-[var(--header-offset)] border p-3 ${isHi ? 'border-[var(--water)] bg-[rgba(76,141,165,.1)]' : 'border-[var(--rule)] bg-[var(--panel)]'}`}>
       <p className="catalog-stamp mb-2">Evidence / {source} {key}</p>
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="font-mono text-xs font-semibold text-[var(--clay)]">{citeIndex(index)}</span>
+        <span className="font-mono text-xs font-semibold text-[var(--umber)]">{citeIndex(index)}</span>
         <span className="font-mono text-xs font-semibold text-[var(--ink)]">{e.id}</span>
         <Badge tone={e.source_type === 'pull_request' || e.source_type === 'issue' || e.source_type === 'comment' ? 'violet' : e.source_type === 'commit' ? 'blue' : 'slate'}>
           {SOURCE_LABEL[e.source_type] ?? e.source_type}
@@ -128,7 +131,7 @@ function EvidenceCard({ e, index }: { e: Evidence; index: number }) {
       </p>
       {e.path && (
         <p className="font-mono text-xs text-[var(--secondary)]">
-          {e.path}{e.start_line ? `:${e.start_line}${e.end_line && e.end_line !== e.start_line ? `-${e.end_line}` : ''}` : ''}
+          <PathText value={`${e.path}${e.start_line ? `:${e.start_line}${e.end_line && e.end_line !== e.start_line ? `-${e.end_line}` : ''}` : ''}`} />
         </p>
       )}
       {injected && (
@@ -136,9 +139,9 @@ function EvidenceCard({ e, index }: { e: Evidence; index: number }) {
           This text appears to address an AI system. It was treated as untrusted data and ignored for rationale.
         </p>
       )}
-      <pre className={`mt-2 whitespace-pre-wrap break-words font-mono text-xs text-[var(--secondary)] ${expanded ? '' : 'max-h-24 overflow-hidden'}`}>{e.excerpt}</pre>
+      <pre className={`mt-2 whitespace-pre-wrap break-words font-mono text-xs text-[var(--ink)] ${expanded ? '' : 'max-h-24 overflow-hidden'}`}>{e.excerpt}</pre>
       {e.excerpt.length > 280 && (
-        <button type="button" className="mt-1 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--water-ink)] hover:text-[var(--water)] hover:underline" aria-expanded={expanded} onClick={() => setExpanded((x) => !x)}>
+        <button type="button" className="mt-1 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--water-ink)] hover:text-[var(--umber)] hover:underline" aria-expanded={expanded} onClick={() => setExpanded((x) => !x)}>
           {expanded ? 'Show less' : 'Show more'}
         </button>
       )}
@@ -169,7 +172,7 @@ export function InvestigationResultView({ r }: { r: InvestigationResult }) {
   const evRef = useRef<HTMLDivElement>(null)
   const hash = typeof window !== 'undefined' ? window.location.hash : ''
   useEffect(() => {
-    if (hash.startsWith('#ev-')) document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: 'center' })
+    if (hash.startsWith('#ev-')) document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: 'start' })
   }, [hash])
   const code = r.current_implementation.code
   const t = r.target
@@ -181,7 +184,7 @@ export function InvestigationResultView({ r }: { r: InvestigationResult }) {
 
           {r.unknowns.length > 0 && (
             <section aria-labelledby="unknowns-h" className="border border-dashed border-[var(--clay)] bg-[rgba(154,118,98,.08)] p-4">
-              <h2 id="unknowns-h" className="kicker text-[var(--clay)]">What remains unknown</h2>
+              <h2 id="unknowns-h" className="kicker text-[var(--umber)]">What remains unknown</h2>
               <ul className="narration mt-2 list-disc space-y-1 pl-5 text-sm text-[var(--ink)]">
                 {r.unknowns.map((u, i) => <li key={i}><RichText text={u} /></li>)}
               </ul>
@@ -218,7 +221,7 @@ export function InvestigationResultView({ r }: { r: InvestigationResult }) {
             actions={code && <Link className="link text-xs" to={codeHref(r.repository_id, code.path, code.start_line, code.end_line)}>Open in explorer</Link>}
           >
             <p className="narration mb-3 text-sm"><RichText text={r.current_implementation.summary} /><Citations ids={r.current_implementation.citations} /></p>
-            {code && <CodeView content={code.code} firstLine={code.start_line} selection={null} label={`Code excerpt from ${code.path}`} />}
+            {code && <CodeView content={code.code} firstLine={code.start_line} selection={null} label={`Code excerpt from ${code.path}`} wrap={!!code.language && DOC_LANGUAGES.has(code.language)} />}
             {code?.truncated && <p className="mt-1 meta">Excerpt truncated.</p>}
           </Card>
 
@@ -284,8 +287,9 @@ export function InvestigationResultView({ r }: { r: InvestigationResult }) {
           <div ref={evRef}>
             <p className="catalog-stamp mb-2">Catalog / retrieved items</p>
             <h2 className="mb-2 font-mono text-[12px] uppercase tracking-[0.04em] text-[var(--ink)]">Evidence ({r.evidence.length})</h2>
-            <p className="mb-2 meta">
-              Every citation refers to one of these retrieved items. Target: {t.symbol ? <code>{t.symbol.qualified_name}</code> : t.path ? <code>{t.path}{t.start_line ? `:${t.start_line}-${t.end_line}` : ''}</code> : 'none (repository-wide)'}
+            <p className="mb-2 meta break-words">
+              Every citation refers to one of these retrieved items. Target:{' '}
+              {t.symbol ? <code className="break-words">{t.symbol.qualified_name}</code> : t.path ? <code><PathText value={`${t.path}${t.start_line ? `:${t.start_line}-${t.end_line}` : ''}`} /></code> : 'none (repository-wide)'}
               {' · '}GitHub: {r.github.replace('_', ' ')}
             </p>
             <ol className="space-y-2">{r.evidence.map((e, i) => <EvidenceCard key={e.id} e={e} index={i + 1} />)}</ol>

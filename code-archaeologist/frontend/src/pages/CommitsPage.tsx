@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { Repository } from '../api/types'
+import { PathText } from '../components/PathText'
 import { RepoShell } from '../components/RepoShell'
 import { Badge, Card, EmptyState, ErrorState, Spinner } from '../components/ui'
 import { formatDate, shortSha } from '../lib/format'
@@ -29,7 +30,7 @@ function Commits({ repo }: { repo: Repository }) {
           go({ path: draft.trim(), page: '0' })
         }}
       >
-        <div className="min-w-64 flex-1">
+        <div className="min-w-0 flex-1 basis-full sm:basis-64">
           <label htmlFor="commit-path" className="label">Filter by file path (follows renames)</label>
           <input id="commit-path" className="input font-mono" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="src/module/file.py" />
         </div>
@@ -39,40 +40,43 @@ function Commits({ repo }: { repo: Repository }) {
       {q.isError && <ErrorState error={q.error} onRetry={() => void q.refetch()} />}
       {q.data && q.data.length === 0 && <EmptyState title="No commits found" />}
       {q.data && q.data.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left font-mono text-[12px]">
-            <thead className="kicker">
-              <tr>
-                <th scope="col" className="py-2 pr-3">Commit</th>
-                <th scope="col" className="py-2 pr-3">Message</th>
-                <th scope="col" className="py-2 pr-3">Author</th>
-                <th scope="col" className="py-2 pr-3">Date</th>
-                <th scope="col" className="py-2">Change</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--rule)]">
-              {q.data.map((c) => (
-                <tr key={c.sha}>
-                  <td className="py-1.5 pr-3">
-                    <Link className="link font-mono" to={`/repositories/${repo.id}/commits/${c.sha}`}>{shortSha(c.sha)}</Link>
-                  </td>
-                  <td className="max-w-xl py-1.5 pr-3 font-serif text-[13px]">
-                    <span className="block whitespace-normal sm:line-clamp-1" title={c.summary}>{c.summary}</span>
-                  </td>
-                  <td className="py-1.5 pr-3 text-[var(--secondary)]">{c.author_name}</td>
-                  <td className="py-1.5 pr-3 whitespace-nowrap text-[var(--secondary)]">{formatDate(c.committed_at)}</td>
-                  <td className="py-1.5">
-                    <span className="flex gap-1">
-                      {c.is_merge && <Badge tone="violet">merge</Badge>}
-                      {c.change_type && <Badge>{c.change_type}</Badge>}
-                      {c.path && c.path !== path && <span className="font-mono text-xs text-[var(--secondary)]">{c.path}</span>}
-                    </span>
-                  </td>
+        <>
+          <div className="overflow-x-auto">
+            <table className="commit-log w-full text-left font-mono text-[12px]">
+              <thead className="kicker">
+                <tr>
+                  <th scope="col" className="py-2 pr-3">Commit</th>
+                  <th scope="col" className="py-2 pr-3">Message</th>
+                  <th scope="col" className="py-2 pr-3">Author</th>
+                  <th scope="col" className="py-2 pr-3">Date</th>
+                  <th scope="col" className="py-2">Change</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-[var(--rule)]">
+                {q.data.map((c) => (
+                  <tr key={c.sha}>
+                    <td className="py-1.5 pr-3" data-label="Commit">
+                      <Link className="link font-mono" to={`/repositories/${repo.id}/commits/${c.sha}`}>{shortSha(c.sha)}</Link>
+                    </td>
+                    <td className="max-w-xl py-1.5 pr-3 font-serif text-[13px]" data-label="Message">
+                      <span className="block whitespace-normal sm:line-clamp-1" title={c.summary}>{c.summary}</span>
+                    </td>
+                    <td className="py-1.5 pr-3 text-[var(--secondary)]" data-label="Author">{c.author_name}</td>
+                    <td className="py-1.5 pr-3 whitespace-nowrap text-[var(--secondary)]" data-label="Date">{formatDate(c.committed_at)}</td>
+                    <td className="py-1.5" data-label="Change">
+                      <span className="flex flex-wrap gap-1">
+                        {c.is_merge && <Badge tone="violet">merge</Badge>}
+                        {c.change_type && <Badge>{c.change_type}</Badge>}
+                        {c.path && c.path !== path && <PathText className="font-mono text-xs text-[var(--secondary)]" value={c.path} />}
+                        {!c.is_merge && !c.change_type && !(c.path && c.path !== path) && <span className="text-[var(--secondary)]">—</span>}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
       <div className="mt-4 flex gap-2">
         <button type="button" className="btn-secondary" disabled={page === 0} onClick={() => go({ page: String(page - 1) })}>Newer</button>
@@ -98,10 +102,10 @@ function CommitDetailView({ repo, sha }: { repo: Repository; sha: string }) {
       <div className="space-y-4 lg:col-span-2">
         <Card
           kicker={`Evidence / Commit ${shortSha(c.sha)}`}
-          title={<span className="font-mono normal-case tracking-normal">{c.sha}</span>}
+          title={<span className="break-all font-mono normal-case tracking-normal">{c.sha}</span>}
           actions={ghUrl && <a className="link text-xs" href={ghUrl} target="_blank" rel="noreferrer noopener">View on GitHub ↗</a>}
         >
-          <dl className="mb-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+          <dl className="meta-grid mb-3 text-sm">
             <dt className="kicker">Author</dt>
             <dd>{c.author_name ?? '—'}</dd>
             <dt className="kicker">Committed</dt>
@@ -124,10 +128,10 @@ function CommitDetailView({ repo, sha }: { repo: Repository; sha: string }) {
               {c.files.map((f) => (
                 <li key={`${f.old_path ?? ''}${f.path}`} className="flex flex-wrap items-center gap-2">
                   <Badge tone={f.change_type === 'D' ? 'red' : f.change_type === 'A' ? 'green' : f.change_type === 'R' ? 'violet' : 'slate'}>{f.change_type}</Badge>
-                  {f.change_type === 'D' ? <span className="font-mono text-xs">{f.path}</span> : (
-                    <Link className="link font-mono text-xs" to={codeHref(repo.id, f.path)}>{f.path}</Link>
+                  {f.change_type === 'D' ? <PathText className="font-mono text-xs" value={f.path} /> : (
+                    <Link className="link font-mono text-xs" to={codeHref(repo.id, f.path)}><PathText value={f.path} /></Link>
                   )}
-                  {f.old_path && <span className="font-mono text-xs text-[var(--secondary)]">← {f.old_path}</span>}
+                  {f.old_path && <span className="font-mono text-xs text-[var(--secondary)]">← <PathText value={f.old_path} /></span>}
                   {f.additions !== null && (
                     <span className="font-mono text-xs">
                       <span className="text-[#3f4a3c]">+{f.additions}</span> <span className="text-[var(--signal)]">−{f.deletions}</span>

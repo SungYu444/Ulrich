@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { InvestigateForm, type InvestigationTarget } from '../components/InvestigateForm'
+import { PathText } from '../components/PathText'
 import { RepoSelect } from '../components/RepoSelect'
 import { AsciiPlate } from '../components/AsciiPlate'
 import { Card, ConfidenceBadge, EmptyState, ErrorState, PageHeader, Spinner } from '../components/ui'
@@ -102,8 +103,8 @@ export function InvestigatePage() {
                 <Link className="link narration text-sm" to={`/investigations/${i.id}`}>{i.question}</Link>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--secondary)]">
                   <ConfidenceBadge value={i.confidence} />
-                  {i.target.symbol && <span className="font-mono">{i.target.symbol}</span>}
-                  {!i.target.symbol && i.target.file_path && <span className="font-mono">{i.target.file_path}</span>}
+                  {i.target.symbol && <span className="min-w-0 font-mono"><PathText value={i.target.symbol} /></span>}
+                  {!i.target.symbol && i.target.file_path && <span className="min-w-0 font-mono"><PathText value={i.target.file_path} /></span>}
                   <span className="meta">{formatDateTime(i.created_at)}</span>
                 </div>
               </li>

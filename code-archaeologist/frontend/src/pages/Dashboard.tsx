@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import type { Repository } from '../api/types'
 import { AsciiPlate } from '../components/AsciiPlate'
+import { PathText } from '../components/PathText'
 import { Badge, Card, ConfidenceBadge, EmptyState, ErrorState, JobBadge, PageHeader, Spinner } from '../components/ui'
 import { formatDateTime, shortSha } from '../lib/format'
 
@@ -54,7 +55,7 @@ function RegisterForm() {
         <input id="reg-path" className="input font-mono" required value={path} onChange={(e) => setPath(e.target.value)} placeholder="C:\src\my-project or /home/me/src/project" />
         <p className="mt-1 meta">Must be inside a directory listed in ALLOWED_REPO_ROOTS on the server. Repository code is never executed.</p>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-3">
         <div>
           <label htmlFor="reg-name" className="label">Display name</label>
           <input id="reg-name" className="input" value={name} onChange={(e) => setName(e.target.value)} />
@@ -86,13 +87,13 @@ function RepositoryRow({ r }: { r: Repository }) {
   const progress = jobProgress(r)
   const busy = r.latest_job?.status === 'running' || r.latest_job?.status === 'queued'
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-      <div className="min-w-0 flex-1">
+    <li className="flex flex-col gap-3 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-2">
+      <div className="min-w-0 sm:flex-1">
         <Link to={`/repositories/${r.id}`} className="link font-medium">
           {r.name}
         </Link>
-        <p className="break-all font-mono text-xs text-[var(--secondary)]" title={r.local_path}>
-          {r.local_path}
+        <p className="font-mono text-xs leading-5 text-[var(--secondary)]" title={r.local_path}>
+          <PathText value={r.local_path} />
         </p>
         <p className="mt-1 meta">
           {c.commits ?? 0} commits · {c.files ?? 0} files · {c.symbols ?? 0} symbols · {c.doc_chunks ?? 0} doc sections

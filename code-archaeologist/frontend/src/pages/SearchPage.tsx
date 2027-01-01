@@ -6,6 +6,7 @@ import type { SearchResult } from '../api/types'
 import { RepoSelect } from '../components/RepoSelect'
 import { AsciiPlate } from '../components/AsciiPlate'
 import { Badge, Card, EmptyState, ErrorState, PageHeader, Spinner } from '../components/ui'
+import { PathText } from '../components/PathText'
 import { citeIndex, formatDate } from '../lib/format'
 import { SOURCE_LABEL, sourceLink } from '../lib/sources'
 
@@ -19,16 +20,16 @@ function ResultItem({ repoId, r }: { repoId: string; r: SearchResult }) {
         <Badge tone={r.source_type === 'pull_request' || r.source_type === 'issue' ? 'violet' : r.source_type === 'commit' ? 'blue' : 'slate'}>
           {SOURCE_LABEL[r.source_type] ?? r.source_type}
         </Badge>
-        {link.internal ? <Link className="link font-medium" to={link.internal}>{r.title}</Link> : <span className="font-medium">{r.title}</span>}
+        {link.internal ? <Link className="link min-w-0 break-words font-medium" to={link.internal}>{r.title}</Link> : <span className="min-w-0 break-words font-medium">{r.title}</span>}
         {link.external && <a className="link text-xs" href={link.external} target="_blank" rel="noreferrer noopener">GitHub ↗</a>}
       </div>
-      <p className="ml-8 mt-1 meta">
-        {r.path && <span className="font-mono">{r.path}{r.start_line ? `:${r.start_line}${r.end_line && r.end_line !== r.start_line ? `-${r.end_line}` : ''}` : ''}</span>}
+      <p className="mt-1 meta break-words sm:ml-8">
+        {r.path && <PathText className="font-mono" value={`${r.path}${r.start_line ? `:${r.start_line}${r.end_line && r.end_line !== r.start_line ? `-${r.end_line}` : ''}` : ''}`} />}
         {r.occurred_at && <span> · {formatDate(r.occurred_at)}</span>}
         {signals.length > 0 && <span> · matched by {signals.map(([k, v]) => `${k} #${v}`).join(', ')}</span>}
         {r.relations.length > 0 && <span> · {r.relations.map((x) => x.type).join(', ')}</span>}
       </p>
-      <pre className="ml-8 mt-1 max-h-32 overflow-hidden whitespace-pre-wrap break-words font-mono text-[12px] text-[var(--secondary)]">{r.snippet}</pre>
+      <pre className="mt-1 max-h-36 overflow-hidden whitespace-pre-wrap break-words font-mono text-[12px] leading-5 text-[var(--ink)] sm:ml-8">{r.snippet}</pre>
     </li>
   )
 }

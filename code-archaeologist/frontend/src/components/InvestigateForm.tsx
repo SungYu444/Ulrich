@@ -59,7 +59,7 @@ export function InvestigateForm({ repositoryId, target, allowCloud }: { reposito
         />
         <div className="mt-1 flex flex-wrap gap-1">
           {EXAMPLE_QUESTIONS.map((q) => (
-            <button key={q} type="button" className="border border-[var(--rule)] px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.04em] text-[var(--secondary)] hover:border-[var(--clay)] hover:text-[var(--clay)]" onClick={() => setQuestion(q)}>
+            <button key={q} type="button" className="border border-[var(--rule)] px-1.5 py-1 font-mono text-[10px] uppercase tracking-[0.04em] text-[var(--secondary)] hover:border-[var(--umber)] hover:text-[var(--umber)]" onClick={() => setQuestion(q)}>
               {q}
             </button>
           ))}
@@ -72,7 +72,7 @@ export function InvestigateForm({ repositoryId, target, allowCloud }: { reposito
             <input type="radio" name="narrator" value="deterministic" checked={narrator === 'deterministic'} onChange={() => setNarrator('deterministic')} />
             Deterministic (no AI model; works offline)
           </label>
-          <label className={`flex items-center gap-2 ${llmAvailable ? '' : 'text-[var(--muted)]'}`}>
+          <label className={`flex items-center gap-2 ${llmAvailable ? '' : 'text-[var(--secondary)]'}`}>
             <input type="radio" name="narrator" value="llm" disabled={!llmAvailable} checked={narrator === 'llm'} onChange={() => setNarrator('llm')} />
             LLM narration{llmAvailable ? ` (${llm.provider}${llm.model ? ` · ${llm.model}` : ''}${llmIsRemote ? ', remote' : ', local'})` : ' (not configured)'}
           </label>
