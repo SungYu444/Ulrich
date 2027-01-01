@@ -108,7 +108,7 @@ function EvidenceCard({ e, index }: { e: Evidence; index: number }) {
   const key = e.source_type === 'commit' ? e.source_key.slice(0, 7) : e.source_key
   return (
     <li id={`ev-${e.id}`} className={`scroll-mt-20 border p-3 ${isHi ? 'border-[var(--water)] bg-[rgba(76,141,165,.1)]' : 'border-[var(--rule)] bg-[var(--panel)]'}`}>
-      <p className="kicker mb-1">Evidence / {source} {key}</p>
+      <p className="catalog-stamp mb-2">Evidence / {source} {key}</p>
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="font-mono text-xs font-semibold text-[var(--clay)]">{citeIndex(index)}</span>
         <span className="font-mono text-xs font-semibold text-[var(--ink)]">{e.id}</span>
@@ -157,8 +157,8 @@ function ConfidenceBanner({ r }: { r: InvestigationResult }) {
     violet: 'border-[rgba(154,118,98,.4)] bg-[rgba(154,118,98,.08)] text-[var(--ink)]',
   }
   return (
-    <div className={`border p-4 ${styles[c.tone]}`} role="note" aria-label="Confidence">
-      <p className="kicker">Confidence</p>
+    <div className={`confidence-plate relative overflow-hidden border p-4 ${styles[c.tone]}`} role="note" aria-label="Confidence">
+      <p className="catalog-stamp">Confidence</p>
       <p className="display mt-1 text-[2rem]">{c.label}</p>
       <p className="narration mt-1 text-sm">{r.confidence.reason}</p>
     </div>
@@ -282,7 +282,7 @@ export function InvestigationResultView({ r }: { r: InvestigationResult }) {
 
         <aside className="min-w-0 space-y-4" aria-label="Evidence">
           <div ref={evRef}>
-            <p className="kicker mb-1">Catalog / retrieved items</p>
+            <p className="catalog-stamp mb-2">Catalog / retrieved items</p>
             <h2 className="mb-2 font-mono text-[12px] uppercase tracking-[0.04em] text-[var(--ink)]">Evidence ({r.evidence.length})</h2>
             <p className="mb-2 meta">
               Every citation refers to one of these retrieved items. Target: {t.symbol ? <code>{t.symbol.qualified_name}</code> : t.path ? <code>{t.path}{t.start_line ? `:${t.start_line}-${t.end_line}` : ''}</code> : 'none (repository-wide)'}

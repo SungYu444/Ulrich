@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { InvestigateForm, type InvestigationTarget } from '../components/InvestigateForm'
 import { RepoSelect } from '../components/RepoSelect'
+import { AsciiPlate } from '../components/AsciiPlate'
 import { Card, ConfidenceBadge, EmptyState, ErrorState, PageHeader, Spinner } from '../components/ui'
 import { formatDateTime } from '../lib/format'
 
@@ -32,7 +33,8 @@ export function InvestigatePage() {
   return (
     <>
       <PageHeader kicker="Archive / Investigate" title="Investigate" subtitle="Ask why code exists. Answers are built from retrieved evidence only; unknown reasons are reported as unknown." />
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <AsciiPlate kind="grid" />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
         <Card kicker="Target" title="1. Choose what to investigate">
           <div className="grid gap-3 sm:grid-cols-2">
             <RepoSelect

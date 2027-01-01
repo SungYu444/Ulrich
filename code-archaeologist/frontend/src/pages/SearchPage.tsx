@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { SearchResult } from '../api/types'
 import { RepoSelect } from '../components/RepoSelect'
+import { AsciiPlate } from '../components/AsciiPlate'
 import { Badge, Card, EmptyState, ErrorState, PageHeader, Spinner } from '../components/ui'
 import { citeIndex, formatDate } from '../lib/format'
 import { SOURCE_LABEL, sourceLink } from '../lib/sources'
@@ -58,7 +59,8 @@ export function SearchPage() {
   return (
     <>
       <PageHeader kicker="Archive / Search" title="Search" subtitle="Hybrid retrieval (full-text, keyword, vector and history/link signals fused with reciprocal rank fusion). No LLM involved." />
-      <div className="grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
+      <AsciiPlate kind="catalog" />
+      <div className="grid gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
         <Card kicker="Query slip" title="Query">
           <form onSubmit={submit} className="space-y-3" role="search">
             <RepoSelect value={form.repository_id} onChange={(v) => setForm({ ...form, repository_id: v })} />

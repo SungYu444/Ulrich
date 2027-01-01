@@ -11,7 +11,8 @@ const NAV = [
 
 export function Layout({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-screen">
+    <div className="site-shell min-h-screen">
+      <div className="site-atmosphere" aria-hidden="true" />
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:border focus:border-[var(--rule)] focus:bg-[var(--paper)] focus:px-3 focus:py-2">
         Skip to main content
       </a>
@@ -43,12 +44,13 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      <main id="main" tabIndex={-1} className="mx-auto max-w-[1600px] px-4 py-7 focus:outline-none">
+      <main id="main" tabIndex={-1} className="mx-auto max-w-[1600px] px-4 py-8 focus:outline-none">
         {children}
       </main>
-      <footer className="border-t border-[var(--rule)] px-4 py-3">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap justify-between gap-2 overflow-hidden">
+      <footer className="site-footer">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 overflow-hidden">
           <span className="kicker">Archive / excavation log</span>
+          <pre className="ascii-rule" aria-hidden="true">~~~~ :::: ==== ####  ·  trench / catalog</pre>
           <span className="kicker">Evidence before explanation</span>
         </div>
       </footer>

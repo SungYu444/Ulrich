@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { ApiError } from '../api/http'
 import type { Confidence, Job } from '../api/types'
 import { CONFIDENCE, TONES, type Tone } from '../lib/format'
+import { AsciiPlate } from './AsciiPlate'
 
 export function Spinner({ label = 'Loading…' }: { label?: string }) {
   return (
@@ -34,6 +35,7 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
   return (
     <div className="border border-dashed border-[var(--rule)] bg-[var(--panel)] p-6 text-center text-sm text-[var(--secondary)]">
       <p className="kicker mb-2">Empty stratum</p>
+      <AsciiPlate kind="trench" compact />
       <p className="font-medium text-[var(--ink)]">{title}</p>
       {children && <div className="mt-2">{children}</div>}
     </div>
@@ -46,7 +48,7 @@ export function Card({ title, kicker, actions, children, className = '' }: { tit
       {(title || actions || kicker) && (
         <div className="panel-head">
           <div className="min-w-0">
-            {kicker && <p className="kicker mb-1">{kicker}</p>}
+            {kicker && <p className="catalog-stamp mb-1">{kicker}</p>}
             {title && <h2 className="panel-title">{title}</h2>}
           </div>
           {actions}
@@ -82,11 +84,11 @@ export function JobBadge({ job }: { job: Pick<Job, 'status' | 'kind'> | null | u
 
 export function PageHeader({ kicker, title, subtitle, actions, tone = 'display' }: { kicker?: ReactNode; title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; tone?: 'display' | 'report' }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3 border-b border-[var(--rule)] pb-4">
+    <div className="page-plate flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
-        {kicker && <p className="kicker mb-2">{kicker}</p>}
-        <h1 className={tone === 'report' ? 'narration max-w-4xl text-[clamp(1.15rem,2.4vw,1.55rem)] leading-snug' : 'display text-[clamp(2.1rem,5vw,3.4rem)]'}>{title}</h1>
-        {subtitle && <div className="narration mt-2 max-w-3xl text-[15px] text-[var(--secondary)]">{subtitle}</div>}
+        {kicker && <p className="catalog-stamp mb-3">{kicker}</p>}
+        <h1 className={tone === 'report' ? 'narration max-w-4xl text-[clamp(1.15rem,2.4vw,1.55rem)] leading-snug' : 'display text-[clamp(2.3rem,5.4vw,3.7rem)]'}>{title}</h1>
+        {subtitle && <div className="narration mt-3 max-w-3xl text-[15px] text-[var(--secondary)]">{subtitle}</div>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
