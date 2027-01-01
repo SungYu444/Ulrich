@@ -94,6 +94,12 @@ class ImportResolver:
             return self._js(importer, module)
         if language == "go":
             return self._go(module)
+        if language == "java":
+            return self._java(module)
+        if language == "rust":
+            return self._rust(importer, module)
+        if language == "csharp":
+            return self._csharp(module)
         return None
 
     def _python(self, importer: str, module: str) -> str | None:
@@ -138,4 +144,112 @@ class ImportResolver:
             rel = module[len(self.go_module):].lstrip("/")
             if rel == "" or rel in self.dirs:
                 return rel or "."
+        return None
+
+    def _first_file(self, candidates: list[str]) -> str | None:
+        for cand in candidates:
+            cand = cand.lstrip("/")
+            if cand in self.files:
+                return cand
+        return None
+
+    def _java(self, module: str) -> str | None:
+        name = module[:-2] if module.endswith(".*") else module
+        parts = [p for p in name.split(".") if p]
+        if not parts:
+            return None
+        roots = ("", "src/main/java", "src/test/java", "src/java", "src", "java")
+        # Try the full path as a type, then drop trailing segments (class, then member).
+        stems = ["/".join(parts[:i]) for i in range(len(parts), 0, -1)]
+        for stem in stems:
+            for root in roots:
+                base = posixpath.join(root, stem) if root else stem
+                found = self._first_file([f"{base}.java"])
+                if found:
+                    return found
+                if base in self.dirs:
+                    return base
+        return None
+
+    def _rust_crate_root(self, importer: str) -> str:
+        parts = importer.split("/")
+        if "src" in parts:
+            return "/".join(parts[: parts.index("src") + 1])
+        directory = posixpath.dirname(importer)
+        while True:
+            prefix = f"{directory}/" if directory else ""
+            if f"{prefix}lib.rs" in self.files or f"{prefix}main.rs" in self.files:
+                return directory
+            if not directory:
+                return posixpath.dirname(importer)
+            directory = posixpath.dirname(directory)
+
+    def _rust_mod_dir(self, importer: str) -> str:
+        base = posixpath.basename(importer)
+        directory = posixpath.dirname(importer)
+        if base in ("mod.rs", "lib.rs", "main.rs"):
+            return directory
+        stem = posixpath.splitext(base)[0]
+        return posixpath.join(directory, stem) if directory else stem
+
+    def _rust_lookup(self, base: str, parts: list[str]) -> str | None:
+        if not parts:
+            if base:
+                found = self._first_file([f"{base}.rs", f"{base}/mod.rs"])
+                if found:
+                    return found
+                if base in self.dirs:
+                    return base
+            return None
+        # The last segment may be an item inside a module, so try prefixes from longest to shortest.
+        for i in range(len(parts), 0, -1):
+            rel = "/".join(parts[:i])
+            stem = posixpath.join(base, rel) if base else rel
+            found = self._first_file([f"{stem}.rs", f"{stem}/mod.rs"])
+            if found:
+                return found
+        return None
+
+    def _rust(self, importer: str, module: str) -> str | None:
+        raw = module.replace(" ", "")
+        if not raw:
+            return None
+        parts = [p for p in raw.split("::") if p]
+        if not parts:
+            return None
+        if parts[0] in ("std", "core", "alloc"):
+            return None
+        crate_root = self._rust_crate_root(importer)
+        if parts[0] == "crate":
+            return self._rust_lookup(crate_root, parts[1:])
+        if parts[0] == "self":
+            return self._rust_lookup(self._rust_mod_dir(importer), parts[1:])
+        if parts[0] == "super":
+            base = self._rust_mod_dir(importer)
+            rest = parts[:]
+            while rest and rest[0] == "super":
+                base = posixpath.dirname(base)
+                rest = rest[1:]
+            return self._rust_lookup(base, rest)
+        # `mod foo;` is stored as a bare module name relative to the current module.
+        if len(parts) == 1:
+            found = self._rust_lookup(self._rust_mod_dir(importer), parts)
+            if found:
+                return found
+        return self._rust_lookup(crate_root, parts)
+
+    def _csharp(self, module: str) -> str | None:
+        parts = [p for p in module.split(".") if p]
+        if not parts:
+            return None
+        roots = ("", "src")
+        stems = ["/".join(parts[:i]) for i in range(len(parts), 0, -1)]
+        for stem in stems:
+            for root in roots:
+                base = posixpath.join(root, stem) if root else stem
+                found = self._first_file([f"{base}.cs"])
+                if found:
+                    return found
+                if base in self.dirs:
+                    return base
         return None

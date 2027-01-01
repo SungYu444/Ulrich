@@ -20,6 +20,78 @@ def _one(client, repo_id: str, name: str, path: str | None = None) -> dict:
     return found[0]
 
 
+def test_java_rust_csharp_symbols_and_related_files(client, allowed_root, unique_name):
+    path = allowed_root / f"langs-{unique_name}"
+    path.mkdir()
+    _git(path, "init", "-q", "-b", "main")
+    files = {
+        "src/main/java/com/example/notes/Authz.java": '''package com.example.notes;
+import com.example.notes.auth.Checker;
+
+/** Permission checks. */
+public class Authz {
+    public boolean checkPermission() { return true; }
+}
+''',
+        "src/main/java/com/example/notes/auth/Checker.java": '''package com.example.notes.auth;
+public interface Checker { boolean check(); }
+''',
+        "src/lib.rs": '''mod authz;
+use crate::authz::Authz;
+pub fn boot() { let _ = Authz { n: 1 }; }
+''',
+        "src/authz.rs": '''/// Permission checks.
+pub struct Authz { pub n: i32 }
+impl Authz {
+    pub fn get(&self) -> i32 { self.n }
+}
+''',
+        "Example/Notes/Authz.cs": '''namespace Example.Notes;
+/// <summary>Permission checks.</summary>
+public class Authz {
+    public bool CheckPermission() { return true; }
+}
+''',
+        "Program.cs": '''using Example.Notes;
+public class Program {
+    public static void Main() { var a = new Authz(); }
+}
+''',
+    }
+    for rel, content in files.items():
+        dest = path / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(content, encoding="utf-8")
+    _git(path, "add", "-A")
+    _git(path, "commit", "-q", "-m", "Add Java, Rust, and C# sources")
+
+    repo = _register(client, path)
+    assert _index(client, repo["id"])["status"] == "succeeded"
+    inventory = {f["path"]: f for f in client.get(f"/api/repositories/{repo['id']}/files").json()}
+    assert inventory["src/main/java/com/example/notes/Authz.java"]["language"] == "java"
+    assert inventory["src/authz.rs"]["language"] == "rust"
+    assert inventory["Example/Notes/Authz.cs"]["language"] == "csharp"
+    assert inventory["src/main/java/com/example/notes/Authz.java"]["parse_status"] == "parsed"
+    assert inventory["src/authz.rs"]["parse_status"] == "parsed"
+    assert inventory["Example/Notes/Authz.cs"]["parse_status"] == "parsed"
+
+    assert _one(client, repo["id"], "checkPermission")["kind"] == "method"
+    assert _one(client, repo["id"], "Authz.get")["kind"] == "method"
+    assert _one(client, repo["id"], "CheckPermission")["path"] == "Example/Notes/Authz.cs"
+    boot = _one(client, repo["id"], "boot")
+    assert boot["path"] == "src/lib.rs" and boot["kind"] == "function"
+
+    java_rel = client.get(f"/api/repositories/{repo['id']}/related-files",
+                          params={"path": "src/main/java/com/example/notes/Authz.java"}).json()
+    assert "src/main/java/com/example/notes/auth/Checker.java" in {i["path"] for i in java_rel["imports"]}
+    rust_rel = client.get(f"/api/repositories/{repo['id']}/related-files",
+                          params={"path": "src/lib.rs"}).json()
+    assert "src/authz.rs" in {i["path"] for i in rust_rel["imports"]}
+    cs_rel = client.get(f"/api/repositories/{repo['id']}/related-files",
+                        params={"path": "Program.cs"}).json()
+    assert "Example/Notes" in {i["path"] for i in cs_rel["imports"]}
+
+
 def test_symbols_extracted_for_all_languages(client, fixture_repo):
     path, _ = fixture_repo
     repo = _register(client, path)

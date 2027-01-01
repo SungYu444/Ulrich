@@ -23,7 +23,7 @@ language model to narrate that evidence.
 | # | Component | Module | Responsibility |
 |---|---|---|---|
 | 1 | Repository ingestion | `ingestion/`, `jobs.py`, `worker.py` | Register repos (path allowlist), durable job queue, full and incremental indexing |
-| 2 | Source parsing | `parsing/` | Tree-sitter extraction per language (Python, TypeScript/TSX, JavaScript, Go); symbols, imports |
+| 2 | Source parsing | `parsing/` | Tree-sitter extraction per language (Python, TypeScript/TSX, JavaScript, Go, Java, Rust, C#); symbols, imports |
 | 3 | Git history | `gitops/`, `ingestion/history_queries.py` | Safe Git wrapper, log/name-status/numstat parsing, ls-tree, cat-file, blame, `log -L` |
 | 4 | GitHub metadata | `github/` | Read-only REST client (pagination, rate limits), incremental sync, link extraction |
 | 5 | Documents | `documents/` | Structure-aware chunking of Markdown/ADR/text with provenance |

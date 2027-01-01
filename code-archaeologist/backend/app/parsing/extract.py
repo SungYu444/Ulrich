@@ -1,7 +1,7 @@
 """Deterministic source-code symbol and import extraction with Tree-sitter.
 
-Supported languages: Python, JavaScript, TypeScript, TSX, Go. To add a language, register a
-grammar in ``_GRAMMARS`` and an extractor class in ``_EXTRACTORS``.
+Supported languages: Python, JavaScript, TypeScript, TSX, Go, Java, Rust, C#. To add a language,
+register a grammar in ``_grammar_loaders`` and an extractor class in ``_EXTRACTORS``.
 """
 
 from __future__ import annotations
@@ -47,9 +47,12 @@ class ParseResult:
 
 
 def _grammar_loaders() -> dict[str, Callable[[], object]]:
+    import tree_sitter_c_sharp
     import tree_sitter_go
+    import tree_sitter_java
     import tree_sitter_javascript
     import tree_sitter_python
+    import tree_sitter_rust
     import tree_sitter_typescript
 
     return {
@@ -58,10 +61,15 @@ def _grammar_loaders() -> dict[str, Callable[[], object]]:
         "typescript": tree_sitter_typescript.language_typescript,
         "tsx": tree_sitter_typescript.language_tsx,
         "go": tree_sitter_go.language,
+        "java": tree_sitter_java.language,
+        "rust": tree_sitter_rust.language,
+        "csharp": tree_sitter_c_sharp.language,
     }
 
 
-SUPPORTED_LANGUAGES = frozenset({"python", "javascript", "typescript", "tsx", "go"})
+SUPPORTED_LANGUAGES = frozenset({
+    "python", "javascript", "typescript", "tsx", "go", "java", "rust", "csharp",
+})
 
 
 @cache
@@ -87,8 +95,17 @@ def _hash(node: Node) -> str:
     return hashlib.sha256(re.sub(rb"\s+", b" ", node.text or b"").strip()).hexdigest()
 
 
+_COMMENT_TYPES = frozenset({"comment", "line_comment", "block_comment", "documentation_comment"})
+_BODY_FIELDS = ("body", "constructor_body")
+
+
 def _signature(node: Node, body_field: str = "body") -> str:
     body = node.child_by_field_name(body_field)
+    if body is None:
+        for field in _BODY_FIELDS:
+            body = node.child_by_field_name(field)
+            if body is not None:
+                break
     raw = node.text or b""
     if body is not None:
         end = body.start_byte
@@ -104,7 +121,7 @@ def _strip_comment(text: str) -> str:
     lines = []
     for line in text.splitlines():
         line = line.strip()
-        line = re.sub(r"^(/\*\*?|\*/|\*|//+|#)\s?", "", line)
+        line = re.sub(r"^(/\*\*?|\*/|\*|//[/!]?|#)\s?", "", line)
         line = re.sub(r"\*/$", "", line).rstrip()
         lines.append(line)
     return "\n".join(lines).strip()
@@ -115,13 +132,17 @@ def _leading_comments(node: Node) -> str | None:
     parts: list[str] = []
     expected_row = node.start_point[0]
     sib = node.prev_sibling
-    while sib is not None and sib.type == "comment" and sib.end_point[0] >= expected_row - 1:
+    while sib is not None and sib.type in _COMMENT_TYPES and sib.end_point[0] >= expected_row - 1:
         parts.append(_strip_comment(_text(sib)))
         expected_row = sib.start_point[0]
         sib = sib.prev_sibling
     if not parts:
         return None
     return "\n".join(reversed(parts))[:MAX_DOCSTRING] or None
+
+
+def _field_text(node: Node, field: str = "name") -> str:
+    return _text(node.child_by_field_name(field))
 
 
 class _Extractor:
@@ -374,12 +395,287 @@ def _walk(node: Node) -> Iterator[Node]:
         stack.extend(reversed(n.named_children))
 
 
+_JAVA_TYPES = {
+    "class_declaration": "class",
+    "interface_declaration": "interface",
+    "enum_declaration": "enum",
+    "record_declaration": "class",
+    "annotation_type_declaration": "interface",
+}
+
+
+class _JavaExtractor(_Extractor):
+    def visit_block(self, node: Node, parents: list[str]) -> None:
+        for child in node.named_children:
+            self._decl(child, parents)
+
+    def _decl(self, child: Node, parents: list[str]) -> None:
+        if child.type in _JAVA_TYPES:
+            name = _field_text(child)
+            if not name:
+                return
+            kind = _JAVA_TYPES[child.type]
+            q = self.add(child, child, name, kind, parents, _leading_comments(child))
+            body = child.child_by_field_name("body")
+            if body is not None:
+                self._type_body(body, q.split("."))
+        elif child.type == "import_declaration":
+            self._import(child)
+
+    def _type_body(self, body: Node, parents: list[str]) -> None:
+        for member in body.named_children:
+            if member.type in _JAVA_TYPES:
+                self._decl(member, parents)
+            elif member.type == "method_declaration":
+                name = _field_text(member)
+                if name:
+                    self.add(member, member, name, "method", parents, _leading_comments(member))
+            elif member.type == "constructor_declaration":
+                name = _field_text(member)
+                if name:
+                    self.add(member, member, name, "method", parents, _leading_comments(member),
+                             signature=_signature(member, "constructor_body"))
+            elif member.type == "field_declaration":
+                doc = _leading_comments(member)
+                sig = re.sub(r"\s+", " ", _text(member))[:MAX_SIGNATURE]
+                for decl in member.named_children:
+                    if decl.type == "variable_declarator":
+                        name = _field_text(decl)
+                        if name:
+                            self.add(decl, member, name, "variable", parents, doc, signature=sig)
+            elif member.type == "enum_body_declarations":
+                self._type_body(member, parents)
+
+    def _import(self, node: Node) -> None:
+        target = None
+        wildcard = False
+        for child in node.named_children:
+            if child.type in ("scoped_identifier", "identifier"):
+                target = _text(child)
+            elif child.type == "asterisk":
+                wildcard = True
+        if not target:
+            return
+        names = ["*"] if wildcard else [target.rsplit(".", 1)[-1]]
+        self.result.imports.append(ExtractedImport(
+            module=target, names=names, line=node.start_point[0] + 1,
+            kind="static" if any(c.type == "static" for c in node.children) else "import"))
+
+
+class _RustExtractor(_Extractor):
+    def visit_block(self, node: Node, parents: list[str], methods: bool = False) -> None:
+        for child in node.named_children:
+            self._item(child, parents, methods)
+
+    def _item(self, child: Node, parents: list[str], methods: bool = False) -> None:
+        t = child.type
+        doc = _leading_comments(child)
+        if t in ("function_item", "function_signature_item"):
+            name = _field_text(child)
+            if name:
+                kind = "method" if methods else "function"
+                self.add(child, child, name, kind, parents, doc)
+        elif t == "struct_item":
+            name = _field_text(child)
+            if name:
+                self.add(child, child, name, "struct", parents, doc)
+        elif t == "enum_item":
+            name = _field_text(child)
+            if name:
+                self.add(child, child, name, "enum", parents, doc)
+        elif t == "trait_item":
+            name = _field_text(child)
+            if not name:
+                return
+            q = self.add(child, child, name, "interface", parents, doc)
+            body = child.child_by_field_name("body")
+            if body is not None:
+                self.visit_block(body, q.split("."), methods=True)
+        elif t == "impl_item":
+            recv = _rust_type_name(child.child_by_field_name("type"))
+            body = child.child_by_field_name("body")
+            if body is not None and recv:
+                self.visit_block(body, [*parents, recv] if parents else [recv], methods=True)
+        elif t == "type_item":
+            name = _field_text(child)
+            if name:
+                self.add(child, child, name, "type", parents, doc,
+                         signature=re.sub(r"\s+", " ", _text(child))[:MAX_SIGNATURE])
+        elif t in ("const_item", "static_item"):
+            name = _field_text(child)
+            if name:
+                self.add(child, child, name, "variable", parents, doc,
+                         signature=re.sub(r"\s+", " ", _text(child))[:MAX_SIGNATURE])
+        elif t == "mod_item":
+            name = _field_text(child)
+            body = child.child_by_field_name("body")
+            if body is not None and name:
+                self.visit_block(body, [*parents, name], methods=False)
+            elif name:
+                self.result.imports.append(ExtractedImport(
+                    module=name, names=[], line=child.start_point[0] + 1, kind="mod"))
+        elif t == "use_declaration":
+            self._use(child)
+
+    def _use(self, node: Node) -> None:
+        arg = node.child_by_field_name("argument")
+        if arg is None:
+            return
+        line = node.start_point[0] + 1
+        for module, names in _rust_use_paths(arg):
+            self.result.imports.append(ExtractedImport(module=module, names=names, line=line))
+
+
+def _rust_type_name(node: Node | None) -> str:
+    if node is None:
+        return ""
+    if node.type == "type_identifier":
+        return _text(node)
+    for n in _walk(node):
+        if n.type == "type_identifier":
+            return _text(n)
+    return ""
+
+
+def _rust_use_paths(node: Node, prefix: str = "") -> list[tuple[str, list[str]]]:
+    """Flatten a Rust ``use`` tree into (module, names) pairs."""
+    t = node.type
+    if t in ("identifier", "crate", "super", "self"):
+        path = f"{prefix}::{_text(node)}" if prefix else _text(node)
+        return [(path, [path.rsplit("::", 1)[-1]])]
+    if t == "scoped_identifier":
+        path = _text(node).replace(" ", "")
+        if prefix:
+            path = f"{prefix}::{path}"
+        return [(path, [path.rsplit("::", 1)[-1]])]
+    if t == "use_as_clause":
+        inner = node.child_by_field_name("path") or (node.named_children[0] if node.named_children else None)
+        alias = node.child_by_field_name("alias")
+        pairs = _rust_use_paths(inner, prefix) if inner is not None else []
+        if alias is not None and pairs:
+            module, _ = pairs[0]
+            return [(module, [_text(alias)])]
+        return pairs
+    if t == "use_wildcard":
+        inner = node.named_children[0] if node.named_children else None
+        if inner is None:
+            return [(prefix, ["*"])] if prefix else []
+        module = _text(inner).replace(" ", "")
+        if prefix:
+            module = f"{prefix}::{module}"
+        return [(module, ["*"])]
+    if t == "scoped_use_list":
+        path_node = node.child_by_field_name("path")
+        list_node = node.child_by_field_name("list")
+        path = _text(path_node).replace(" ", "") if path_node is not None else prefix
+        if prefix and path:
+            path = f"{prefix}::{path}"
+        elif prefix:
+            path = prefix
+        if list_node is None:
+            return [(path, [])] if path else []
+        return _rust_use_paths(list_node, path)
+    if t == "use_list":
+        out: list[tuple[str, list[str]]] = []
+        for child in node.named_children:
+            out.extend(_rust_use_paths(child, prefix))
+        return out
+    text = _text(node).replace(" ", "")
+    if prefix and text:
+        text = f"{prefix}::{text}"
+    return [(text, [text.rsplit("::", 1)[-1]])] if text else []
+
+
+def _csharp_doc(text: str | None) -> str | None:
+    if not text:
+        return None
+    cleaned = re.sub(r"</?[^>]+>", "", text)
+    cleaned = re.sub(r"[ \t]+", " ", cleaned).strip()
+    return cleaned[:MAX_DOCSTRING] or None
+
+
+_CSHARP_TYPES = {
+    "class_declaration": "class",
+    "interface_declaration": "interface",
+    "enum_declaration": "enum",
+    "record_declaration": "class",
+    "struct_declaration": "struct",
+}
+
+
+class _CSharpExtractor(_Extractor):
+    def visit_block(self, node: Node, parents: list[str]) -> None:
+        for child in node.named_children:
+            self._decl(child, parents)
+
+    def _decl(self, child: Node, parents: list[str]) -> None:
+        t = child.type
+        if t in ("namespace_declaration", "file_scoped_namespace_declaration"):
+            body = child.child_by_field_name("body")
+            self.visit_block(body if body is not None else child, parents)
+        elif t in _CSHARP_TYPES:
+            name = _field_text(child)
+            if not name:
+                return
+            kind = _CSHARP_TYPES[t]
+            q = self.add(child, child, name, kind, parents, _csharp_doc(_leading_comments(child)))
+            body = child.child_by_field_name("body")
+            if body is not None:
+                self._type_body(body, q.split("."))
+        elif t == "using_directive":
+            self._using(child)
+        elif t in ("method_declaration", "constructor_declaration", "local_function_statement"):
+            name = _field_text(child)
+            if name:
+                kind = "method" if parents else "function"
+                self.add(child, child, name, kind, parents, _csharp_doc(_leading_comments(child)))
+
+    def _type_body(self, body: Node, parents: list[str]) -> None:
+        for member in body.named_children:
+            if member.type in _CSHARP_TYPES:
+                self._decl(member, parents)
+            elif member.type in ("method_declaration", "constructor_declaration"):
+                name = _field_text(member)
+                if name:
+                    self.add(member, member, name, "method", parents, _csharp_doc(_leading_comments(member)))
+            elif member.type in ("field_declaration", "property_declaration"):
+                doc = _csharp_doc(_leading_comments(member))
+                sig = re.sub(r"\s+", " ", _text(member))[:MAX_SIGNATURE]
+                if member.type == "property_declaration":
+                    name = _field_text(member)
+                    if name:
+                        self.add(member, member, name, "variable", parents, doc, signature=sig)
+                    continue
+                for decl in _walk(member):
+                    if decl.type == "variable_declarator":
+                        name = _field_text(decl)
+                        if name:
+                            self.add(decl, member, name, "variable", parents, doc, signature=sig)
+
+    def _using(self, node: Node) -> None:
+        alias = node.child_by_field_name("name")
+        target = None
+        for child in node.named_children:
+            if child.type in ("qualified_name", "identifier") and child is not alias:
+                target = child
+        if target is None:
+            return
+        module = _text(target)
+        names = [_text(alias)] if alias is not None else [module.rsplit(".", 1)[-1]]
+        kind = "static" if any(c.type == "static" for c in node.children) else "import"
+        self.result.imports.append(ExtractedImport(
+            module=module, names=names, line=node.start_point[0] + 1, kind=kind))
+
+
 _EXTRACTORS: dict[str, type[_Extractor]] = {
     "python": _PythonExtractor,
     "javascript": _JsExtractor,
     "typescript": _JsExtractor,
     "tsx": _JsExtractor,
     "go": _GoExtractor,
+    "java": _JavaExtractor,
+    "rust": _RustExtractor,
+    "csharp": _CSharpExtractor,
 }
 
 
