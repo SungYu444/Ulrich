@@ -6,9 +6,12 @@ import { CodeView, type LineRange } from '../components/CodeView'
 import { FileTree } from '../components/FileTree'
 import { InvestigateForm } from '../components/InvestigateForm'
 import { RepoShell } from '../components/RepoShell'
+import { PathText } from '../components/PathText'
 import { Badge, Card, EmptyState, ErrorState, Spinner } from '../components/ui'
 import { formatDate, shortSha } from '../lib/format'
 import { codeHref } from '../lib/sources'
+
+const DOC_LANGUAGES = new Set(['markdown', 'rst', 'asciidoc', 'text'])
 
 function useSelection(): [string | null, LineRange | null, number | null, (p: Record<string, string | null>) => void] {
   const [sp, setSp] = useSearchParams()
@@ -28,7 +31,7 @@ function useSelection(): [string | null, LineRange | null, number | null, (p: Re
 }
 
 function SymbolList({ symbols, activeId, onPick }: { symbols: Symbol[]; activeId: number | null; onPick: (s: Symbol) => void }) {
-  if (symbols.length === 0) return <p className="text-sm text-slate-500">No symbols extracted from this file.</p>
+  if (symbols.length === 0) return <p className="text-sm text-[var(--secondary)]">No symbols extracted from this file.</p>
   return (
     <ul className="max-h-72 space-y-0.5 overflow-auto" aria-label="Symbols in file">
       {symbols.map((s) => (
@@ -37,12 +40,12 @@ function SymbolList({ symbols, activeId, onPick }: { symbols: Symbol[]; activeId
             type="button"
             onClick={() => onPick(s)}
             aria-current={s.id === activeId ? 'true' : undefined}
-            className={`flex w-full items-baseline gap-2 rounded px-1.5 py-1 text-left text-sm ${s.id === activeId ? 'bg-indigo-50 text-indigo-900' : 'hover:bg-slate-100'}`}
+            className={`flex w-full items-baseline gap-2 px-1.5 py-1 text-left text-sm ${s.id === activeId ? 'bg-[rgba(154,118,98,.14)] text-[var(--ink)]' : 'hover:bg-[rgba(154,118,98,.08)]'}`}
             style={{ paddingLeft: s.parent_qualified_name ? 20 : 6 }}
           >
-            <span className="w-14 shrink-0 text-[10px] uppercase text-slate-400">{s.kind}</span>
+            <span className="kicker w-14 shrink-0">{s.kind}</span>
             <span className="truncate font-mono">{s.name}</span>
-            <span className="ml-auto shrink-0 text-xs text-slate-400">
+            <span className="ml-auto shrink-0 font-mono text-xs text-[var(--secondary)]">
               {s.start_line}–{s.end_line}
             </span>
           </button>
@@ -60,11 +63,11 @@ function SelectionHistory({ repoId, path, sel, symbol }: { repoId: string; path:
   if (q.isLoading) return <Spinner label="Tracing history…" />
   if (q.isError) return <ErrorState error={q.error} />
   const h = q.data!
-  if (h.commits.length === 0) return <p className="text-sm text-slate-500">No commits found for this range.</p>
+  if (h.commits.length === 0) return <p className="text-sm text-[var(--secondary)]">No commits found for this range.</p>
   return (
     <div className="space-y-2">
       {h.introduced_by && (
-        <p className="text-xs text-slate-600">
+        <p className="meta">
           Introduced by{' '}
           <Link className="link font-mono" to={`/repositories/${repoId}/commits/${h.introduced_by}`}>
             {shortSha(h.introduced_by)}
@@ -78,7 +81,7 @@ function SelectionHistory({ repoId, path, sel, symbol }: { repoId: string; path:
               {shortSha(c.sha)}
             </Link>
             <span className="truncate" title={c.summary}>{c.summary}</span>
-            <span className="ml-auto shrink-0 text-xs text-slate-400">{formatDate(c.committed_at)}</span>
+            <span className="ml-auto shrink-0 meta">{formatDate(c.committed_at)}</span>
           </li>
         ))}
       </ul>
@@ -106,12 +109,12 @@ function RelatedFiles({ repoId, path }: { repoId: string; path: string }) {
     <div className="space-y-3 text-sm">
       {groups.map(([label, paths]) => (
         <div key={label}>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</h3>
-          {paths.length === 0 ? <p className="text-slate-400">none</p> : (
+          <h3 className="kicker">{label}</h3>
+          {paths.length === 0 ? <p className="text-[var(--secondary)]">none</p> : (
             <ul className="mt-1 space-y-0.5">
               {paths.slice(0, 8).map((p) => (
-                <li key={p} className="truncate">
-                  <Link className="link font-mono text-xs" to={codeHref(repoId, p)}>{p}</Link>
+                <li key={p} className="min-w-0">
+                  <Link className="link font-mono text-xs" to={codeHref(repoId, p)}><PathText value={p} /></Link>
                 </li>
               ))}
             </ul>
@@ -140,24 +143,25 @@ function Explorer({ repo }: { repo: Repository }) {
         : {}
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)_360px]">
-      <Card title={`Files${files.data ? ` (${files.data.length})` : ''}`} className="lg:row-span-2">
+    <div className="grid-15 grid min-w-0 items-start gap-4 border border-[var(--rule)] p-3 md:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)_360px]">
+      <Card kicker="Index" title={`Files${files.data ? ` (${files.data.length})` : ''}`} className="explorer-index min-w-0 md:sticky">
         {files.isLoading && <Spinner />}
         {files.isError && <ErrorState error={files.error} />}
         {files.data && (
-          <div className="max-h-[75vh] overflow-auto">
+          <div className="max-h-[36vh] min-w-0 overflow-auto md:max-h-[75vh]">
             <FileTree files={files.data} selected={path} onSelect={(p) => update({ path: p, line: null, end: null, symbol: null })} />
           </div>
         )}
       </Card>
 
       <div className="min-w-0 space-y-4">
-        {!path && <EmptyState title="Select a file">Choose a file from the tree to browse its code, symbols and history.</EmptyState>}
+        {!path && <div className="md:col-span-1 xl:col-span-2"><EmptyState title="Select a file">Choose a file from the tree to browse its code, symbols and history.</EmptyState></div>}
         {path && (
           <Card
-            title={<span className="font-mono">{path}</span>}
+            kicker="Dig site"
+            title={<PathText value={path} className="font-mono normal-case tracking-normal" />}
             actions={
-              <span className="flex items-center gap-2 text-xs text-slate-500">
+              <span className="flex flex-wrap items-center gap-2 text-xs text-[var(--secondary)]">
                 {file.data?.file.language && <Badge>{file.data.file.language}</Badge>}
                 {file.data?.file.parse_status && <Badge tone={file.data.file.parse_status === 'failed' ? 'red' : 'slate'}>{file.data.file.parse_status}</Badge>}
                 {file.data?.commit_sha && <span className="font-mono">@ {shortSha(file.data.commit_sha)}</span>}
@@ -170,10 +174,22 @@ function Explorer({ repo }: { repo: Repository }) {
             {file.data && file.data.content !== null && (
               <>
                 {file.data.path_history.length > 1 && (
-                  <p className="mb-2 text-xs text-slate-600">Previously: {file.data.path_history.slice(1).join(' ← ')}</p>
+                  <p className="mb-2 meta">
+                    Previously:{' '}
+                    {file.data.path_history.slice(1).map((p, i) => (
+                      <span key={`${p}-${i}`}>
+                        {i > 0 ? ' ← ' : ''}
+                        <PathText value={p} />
+                      </span>
+                    ))}
+                  </p>
                 )}
-                <p className="mb-2 text-xs text-slate-500">Click a line number to select it; shift-click to select a range.</p>
-                <CodeView content={file.data.content} selection={sel} onSelect={pickLines} label={`Source of ${path}`} />
+                <p className="mb-2 meta">
+                  {file.data.file.language && DOC_LANGUAGES.has(file.data.file.language)
+                    ? 'Click a line number to select it; shift-click to select a range. Long documentation lines wrap.'
+                    : 'Click a line number to select it; shift-click to select a range.'}
+                </p>
+                <CodeView content={file.data.content} selection={sel} onSelect={pickLines} label={`Source of ${path}`} wrap={!!file.data.file.language && DOC_LANGUAGES.has(file.data.file.language)} />
               </>
             )}
           </Card>
@@ -181,27 +197,28 @@ function Explorer({ repo }: { repo: Repository }) {
       </div>
 
       {path && (
-        <div className="min-w-0 space-y-4 lg:col-start-2 xl:col-start-3 xl:row-start-1">
-          <Card title="Investigate">
-            <p className="mb-3 text-sm text-slate-700">
+        <div className="order-3 min-w-0 space-y-4 md:col-start-2 xl:col-start-3 xl:row-start-1">
+          <Card kicker="Inquiry" title="Investigate">
+            <p className="mb-3 text-sm text-[var(--ink)]">
               Target:{' '}
-              <span className="font-mono text-xs">
-                {activeSymbol ? `${activeSymbol.kind} ${activeSymbol.qualified_name}` : sel ? `${path}:${sel.start}${sel.end !== sel.start ? `-${sel.end}` : ''}` : path}
-              </span>
+              <PathText
+                className="font-mono text-xs"
+                value={activeSymbol ? `${activeSymbol.kind} ${activeSymbol.qualified_name}` : sel ? `${path}:${sel.start}${sel.end !== sel.start ? `-${sel.end}` : ''}` : path}
+              />
             </p>
             <InvestigateForm repositoryId={repo.id} target={target} allowCloud={repo.allow_cloud_llm} />
           </Card>
-          <Card title="Symbols">
+          <Card kicker="Catalog" title="Symbols">
             {symbols.isLoading && <Spinner />}
             {symbols.isError && <ErrorState error={symbols.error} />}
             {symbols.data && <SymbolList symbols={symbols.data} activeId={symbolId} onPick={pickSymbol} />}
           </Card>
           {sel && (
-            <Card title="History of selection">
+            <Card kicker="Strata" title="History of selection">
               <SelectionHistory repoId={repo.id} path={path} sel={sel} symbol={activeSymbol} />
             </Card>
           )}
-          <Card title="Related files">
+          <Card kicker="Cross references" title="Related files">
             <RelatedFiles repoId={repo.id} path={path} />
           </Card>
         </div>
