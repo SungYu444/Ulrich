@@ -19,7 +19,10 @@ _EXT = {
 }
 _NAMES = {"dockerfile": "dockerfile", "makefile": "make", "readme": "text", "license": "text"}
 
-CODE_LANGUAGES = {"python", "javascript", "typescript", "tsx", "go", "java", "rust", "csharp"}
+CODE_LANGUAGES = {
+    "python", "javascript", "typescript", "tsx", "go", "java", "rust", "csharp",
+    "kotlin", "ruby", "c", "cpp",
+}
 DOC_LANGUAGES = {"markdown", "rst", "asciidoc", "text"}
 
 

@@ -92,6 +92,77 @@ public class Program {
     assert "Example/Notes" in {i["path"] for i in cs_rel["imports"]}
 
 
+def test_kotlin_ruby_c_cpp_symbols_and_related_files(client, allowed_root, unique_name):
+    path = allowed_root / f"langs2-{unique_name}"
+    path.mkdir()
+    _git(path, "init", "-q", "-b", "main")
+    files = {
+        "src/main/kotlin/com/example/notes/Authz.kt": '''package com.example.notes
+import com.example.notes.auth.Checker
+
+/** Permission checks. */
+class Authz {
+    fun checkPermission(): Boolean {
+        return true
+    }
+}
+''',
+        "src/main/kotlin/com/example/notes/auth/Checker.kt": '''package com.example.notes.auth
+interface Checker {
+    fun check(): Boolean
+}
+''',
+        "lib/notes/authz.rb": '''# Permission checks.
+class Authz
+  def check_permission
+    true
+  end
+end
+''',
+        "app/client.rb": '''require_relative "../lib/notes/authz"
+''',
+        "include/authz.h": '''int check_permission(const char *user);
+''',
+        "src/authz.c": '''#include "authz.h"
+int check_permission(const char *user) { return 1; }
+''',
+        "src/authz.cpp": '''#include "authz.hpp"
+class Authz { public: bool checkPermission(); };
+''',
+        "src/authz.hpp": '''class Authz;
+''',
+    }
+    for rel, content in files.items():
+        dest = path / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(content, encoding="utf-8")
+    _git(path, "add", "-A")
+    _git(path, "commit", "-q", "-m", "Add Kotlin, Ruby, C, and C++ sources")
+
+    repo = _register(client, path)
+    assert _index(client, repo["id"])["status"] == "succeeded"
+    inventory = {f["path"]: f for f in client.get(f"/api/repositories/{repo['id']}/files").json()}
+    assert inventory["src/main/kotlin/com/example/notes/Authz.kt"]["parse_status"] == "parsed"
+    assert inventory["lib/notes/authz.rb"]["parse_status"] == "parsed"
+    assert inventory["src/authz.c"]["parse_status"] == "parsed"
+    assert inventory["src/authz.cpp"]["parse_status"] == "parsed"
+
+    assert _one(client, repo["id"], "checkPermission", "src/main/kotlin/com/example/notes/Authz.kt")["kind"] == "method"
+    assert _one(client, repo["id"], "check_permission", "lib/notes/authz.rb")["kind"] == "method"
+    assert _one(client, repo["id"], "check_permission", "src/authz.c")["kind"] == "function"
+    assert _one(client, repo["id"], "Authz", "src/authz.cpp")["kind"] == "class"
+
+    kt_rel = client.get(f"/api/repositories/{repo['id']}/related-files",
+                        params={"path": "src/main/kotlin/com/example/notes/Authz.kt"}).json()
+    assert "src/main/kotlin/com/example/notes/auth/Checker.kt" in {i["path"] for i in kt_rel["imports"]}
+    rb_rel = client.get(f"/api/repositories/{repo['id']}/related-files",
+                        params={"path": "app/client.rb"}).json()
+    assert "lib/notes/authz.rb" in {i["path"] for i in rb_rel["imports"]}
+    c_rel = client.get(f"/api/repositories/{repo['id']}/related-files",
+                       params={"path": "src/authz.c"}).json()
+    assert "include/authz.h" in {i["path"] for i in c_rel["imports"]}
+
+
 def test_symbols_extracted_for_all_languages(client, fixture_repo):
     path, _ = fixture_repo
     repo = _register(client, path)
