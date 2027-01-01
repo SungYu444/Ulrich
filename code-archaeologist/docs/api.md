@@ -144,6 +144,10 @@ The response contains:
   `strongly_supported_inference`, `weak_inference` or `unknown`. No numeric scores are given.
 - `unknowns[]`: what could not be established, including "GitHub not configured".
 - `related_sources`, `github`, `narrator`, `warnings` and `timings_ms`.
+- When `narrator=llm` succeeds, `llm_explanation[]` holds the accepted model claims. Each claim
+  cites evidence IDs. If narration fails or no claim survives validation, `narrator.kind` is
+  `deterministic` and `narrator.fallback_reason` is set. The deterministic `explanation` is always
+  present.
 
 `GET /api/investigations?repository_id=&limit=`, `GET /api/investigations/{id}` and
 `DELETE /api/investigations/{id}` list, read and delete saved investigations.

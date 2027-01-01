@@ -63,7 +63,8 @@ def build_llm(settings: Settings | None = None, *, repo_allows_cloud: bool = Fal
         def chat(messages: list[dict[str, str]]) -> str:
             with _http(s, transport) as c:
                 r = c.post(f"{base}/api/chat", json={"model": model, "messages": messages, "stream": False,
-                                                     "format": "json", "options": {"temperature": 0}})
+                                                     "format": "json",
+                                                     "options": {"temperature": 0, "num_predict": s.llm_max_tokens}})
                 r.raise_for_status()
                 return r.json()["message"]["content"]
     else:
@@ -72,6 +73,7 @@ def build_llm(settings: Settings | None = None, *, repo_allows_cloud: bool = Fal
             with _http(s, transport) as c:
                 r = c.post(f"{base}/chat/completions", headers=headers,
                            json={"model": model, "messages": messages, "temperature": 0,
+                                 "max_tokens": s.llm_max_tokens,
                                  "response_format": {"type": "json_object"}})
                 r.raise_for_status()
                 return r.json()["choices"][0]["message"]["content"]

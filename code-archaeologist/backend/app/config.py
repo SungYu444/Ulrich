@@ -57,6 +57,8 @@ class Settings(BaseSettings):
     llm_base_url: str | None = None
     llm_api_key: SecretStr | None = None
     llm_timeout_seconds: float = 120.0
+    # Cap generation so a model that does not emit a stop token cannot run until the context fills.
+    llm_max_tokens: int = Field(default=1024, ge=64, le=8192)
     allow_cloud_llm: bool = False
     ollama_base_url: str = "http://localhost:11434"
 

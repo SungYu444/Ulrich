@@ -49,8 +49,10 @@ the difference between documented reasons and inferences visible.
   `<evidence_json>` block declared as untrusted data, with flagged items withheld. Each returned
   claim must cite existing IDs; any SHA or `#N` it mentions must occur in the cited evidence; it
   must not echo injection text; and unless the class is `explicitly_documented` it must not assert
-  a reason. Rejected claims are counted. If nothing survives, the deterministic explanation is
-  used. The LLM never changes the classification.
+  a reason. A causal clause is rejected even if the same claim also says the reason is
+  undocumented. Rejected claims are counted. If nothing survives, the deterministic explanation is
+  used. The LLM never changes the classification. Generation is capped by `LLM_MAX_TOKENS`
+  (default 1024) so a model that does not stop cannot run until the context window fills.
 
 ## Consequences
 

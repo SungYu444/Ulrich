@@ -17,10 +17,12 @@ Embedding providers (`EMBEDDING_PROVIDER`):
 
 LLM providers (`LLM_PROVIDER`): `none` (default), `ollama`, `openai_compatible`.
 Non-local providers additionally require `ALLOW_CLOUD_LLM=true` **and** a per-repository
-`allow_cloud_llm` flag before any repository content is sent.
+`allow_cloud_llm` flag before any repository content is sent. Generation is capped by
+`LLM_MAX_TOKENS` (default 1024).
 
 ## Consequences
 
 The hash and default fastembed models are 384-dimensional. The vector column itself has no fixed
 dimension (ADR 0008). After the 2026-12-25 fixture comparison, `hash` remains the default: targeted
-recall@10 was already 1.0, and hash needs no download. See `docs/evaluation.md`.
+recall@10 was already 1.0, and hash needs no download. After the same day's narration comparison,
+the deterministic narrator remains the default. See `docs/evaluation.md`.
