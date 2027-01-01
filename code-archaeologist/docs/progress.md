@@ -7,6 +7,8 @@ Status legend: **Verified** = implemented, run, and tested on the development ho
 
 - Dev host: Windows 11, no Docker, no system PostgreSQL. Python 3.12 via `uv`; PostgreSQL 16.2 +
   pgvector 0.6.2 via `pgserver` (embedded, ADR 0007).
+- Docker Compose was later run on Ubuntu 24.04 with Docker Engine 29.1.3 and Compose 2.40.3.
+  See **Docker Compose verification**.
 - `.env.example` could not be created: the path is blocked by an organization content-exclusion
   policy in this environment. All variables are documented in `docs/setup.md` instead.
 
@@ -16,7 +18,7 @@ Status legend: **Verified** = implemented, run, and tested on the development ho
 - Created `docs/architecture.md`, `docs/implementation-plan.md`, `docs/security-model.md`,
   `docs/decisions/0001…0007`.
 
-## Phase 1 — Foundation — Verified (except Docker Compose: Unverified)
+## Phase 1 — Foundation — Verified (Docker Compose verified 2026-12-15; see below)
 
 - FastAPI app factory, pydantic-settings config, structlog JSON logging with redaction,
   centralized error envelope, request-ID + security headers, body-size limit, API-key mode.
@@ -28,7 +30,8 @@ Status legend: **Verified** = implemented, run, and tested on the development ho
 - Tests: `uv run pytest` â†’ 8 passed; `npm test` â†’ 3 passed; `npm run build` succeeded.
 - Manual run: backend on :8000 and Vite on :5173; `/health` 200, `/ready` 200 with revision 0001,
   `/ready` through the Vite proxy 200.
-- Docker Compose + Dockerfiles written; **not executed** (Docker unavailable on the dev host).
+- Docker Compose + Dockerfiles written. Not executed on the original Windows host (no Docker).
+  Verified later; see **Docker Compose verification**.
 
 ## Phase 2 — Local repository ingestion — Verified
 
@@ -534,10 +537,75 @@ instruction).
 **Not automated.** Clicking links inside the webview, because the webview DOM is not reachable
 from the extension host. The URL allowlist and the generated links are unit-tested.
 
+## Docker Compose verification — Verified (2026-12-15)
+
+Live run from `code-archaeologist/` on Ubuntu 24.04, Docker Engine 29.1.3, Compose 2.40.3.
+Port 8000 was free on this host (the Windows dev host had used 8011).
+
+```bash
+docker compose config
+docker compose build
+docker compose up -d
+```
+
+`docker compose config` succeeded. `docker compose build` succeeded for `backend` and `frontend`.
+
+**First `docker compose up -d`**
+
+- `db` became healthy (`pgvector/pgvector:pg16`, `pg_isready`).
+- `frontend` exited 1. Vite runs as `node` and writes `vite.config.ts.timestamp-*.mjs` beside the
+  config. `COPY` leaves `/app` owned by root, so the write failed with `EACCES`.
+- `backend` then exited 1 during `alembic upgrade head` with
+  `psycopg.errors.ConnectionTimeout` to `db:5432`. DNS resolved (`db` → `172.18.0.2`) and the
+  host could open `127.0.0.1:5432`, but container-to-container packets were dropped. This VM's
+  `iptables-legacy` `FORWARD` policy is `DROP` and only accepts the default `docker0` bridge,
+  while Docker 29 writes user-defined bridge rules into `iptables-nft`. That is a property of
+  this VM, not of the Compose file. Verification continued after
+  `iptables-legacy -I DOCKER-FORWARD -i br-+ -j ACCEPT` and the matching `-o br-+` rule.
+  No repository change for that.
+
+**Fixes**
+
+- `frontend/Dockerfile`: `chown -R node:node /app` before `USER node`.
+- `docker-compose.yml`: `extra_hosts: ["host.docker.internal:host-gateway"]` on `backend`.
+  `OLLAMA_BASE_URL` defaults to `http://host.docker.internal:11434`, and that name does not
+  resolve on Docker Engine for Linux (`gaierror: Name or service not known`). After the change
+  it resolves to the host gateway (`172.17.0.1`). Ollama was not running, so no live LLM call
+  was made.
+
+**Second `docker compose up -d --build`, then backend recreate**
+
+`docker compose ps`:
+
+```text
+backend   Up (healthy)   127.0.0.1:8000->8000/tcp
+db        Up (healthy)   127.0.0.1:5432->5432/tcp
+frontend  Up             127.0.0.1:5173->5173/tcp
+```
+
+The frontend image has no healthcheck, so Docker reports it as up rather than healthy. Vite logged
+`ready in 255 ms` and served the app.
+
+Alembic applied `0001` through `0007`, then uvicorn listened on `0.0.0.0:8000`.
+
+```text
+GET http://127.0.0.1:8000/health → 200 {"status":"ok"}
+GET http://127.0.0.1:8000/ready → 200 {"status":"ready","checks":{"database":{"connected":true,"pgvector":true,"migration_revision":"0007"}}}
+GET http://127.0.0.1:8000/api/system → 200 (deployment_mode local, llm provider none, embedding provider hash)
+GET http://127.0.0.1:8000/api/repositories → 200 []
+GET http://127.0.0.1:5173/ → 200 (Vite index.html, title "Developer Knowledge Archaeologist")
+GET http://127.0.0.1:5173/health → 200 {"status":"ok"}   # Vite proxy to the backend
+GET http://127.0.0.1:5173/ready → 200 migration_revision 0007
+```
+
+**Not verified through Compose:** indexing a repository from the `/repos` mount, and a live Ollama
+request. `.env` was omitted (`env_file` is optional). There is still no `.env.example` (the path
+is blocked in the original environment); `docs/setup.md` no longer tells you to copy it.
+
 ## Next steps
 
 All phases are implemented. Recommended follow-ups:
-- Run the CI workflow on GitHub, and verify Docker Compose on a host with Docker.
+- Run the CI workflow on GitHub.
 - Evaluate `fastembed` and Ollama embeddings and LLM narration on real repositories.
 - Add a commit or branch investigation input, an HNSW index and more languages.
 

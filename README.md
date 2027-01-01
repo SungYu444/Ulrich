@@ -212,8 +212,9 @@ keeps documented and undocumented reasons apart, not that it matches a general b
   branch cannot yet be chosen as input.
 - **GitHub coverage.** GitHub links created only through the UI (no text reference) are not
   captured, and PR commit lists are capped at 250 by GitHub's API.
-- **Docker Compose** files are provided but have not been verified (the development host had no
-  Docker). The GitHub Actions workflow has not been run yet either.
+- **Docker Compose** was verified on Linux (Docker Engine 29, Compose v2): `db` and `backend`
+  healthy, the frontend serving, and `/health` and `/ready` returning 200. The GitHub Actions
+  workflow has not been run yet.
 - **Redaction** is pattern-based and best-effort. Raw commit messages are stored unredacted in the
   database; they are redacted on output.
 - **Code browser** has no syntax highlighting. The VS Code extension is not published to the
@@ -228,7 +229,7 @@ keeps documented and undocumented reasons apart, not that it matches a general b
 3. Allow an explicit commit or branch as investigation input.
 4. Add Tree-sitter grammars for Java, Rust, C# and others, through the existing parser interface.
 5. Add syntax highlighting in the code browser.
-6. Verify Docker Compose and CI on a Docker-enabled host.
+6. Run the CI workflow on GitHub.
 
 ## Running the tests
 

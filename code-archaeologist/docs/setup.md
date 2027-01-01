@@ -5,8 +5,8 @@ There are two ways to run the application:
 - **A. Native development.** This works without Docker and is the verified path. The commands
   below were run on Windows 11 with PowerShell. The same steps work on macOS and Linux with
   `export` instead of `$env:`.
-- **B. Docker Compose.** It is provided, but it is *unverified*, because no Docker runtime was
-  available in the development environment. See `docs/progress.md`.
+- **B. Docker Compose.** Verified on Linux with Docker Engine 29 and Compose v2. See
+  `docs/progress.md`.
 
 ## Prerequisites
 
@@ -103,10 +103,14 @@ steps work against the API; see `docs/api.md`.
 LLM narration is optional, and the deterministic narrator is the default. Neither fastembed nor an
 LLM narrator has been evaluated yet (`docs/evaluation.md`).
 
-## B. Docker Compose (unverified)
+## B. Docker Compose
+
+Verified on Linux with Docker Engine 29 and Compose v2 (`docs/progress.md`). `.env` is optional.
+Set `REPOS_DIR` to the directory of repositories to index; the default mount is `./tests/fixtures`,
+read-only at `/repos`.
 
 ```bash
-cp .env.example .env          # set REPOS_DIR to the folder containing repositories to index
+# optional: export REPOS_DIR=/absolute/path/to/repos
 docker compose up --build
 ```
 
