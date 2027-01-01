@@ -189,7 +189,7 @@ function Explorer({ repo }: { repo: Repository }) {
                     ? 'Click a line number to select it; shift-click to select a range. Long documentation lines wrap.'
                     : 'Click a line number to select it; shift-click to select a range.'}
                 </p>
-                <CodeView content={file.data.content} selection={sel} onSelect={pickLines} label={`Source of ${path}`} wrap={!!file.data.file.language && DOC_LANGUAGES.has(file.data.file.language)} />
+                <CodeView content={file.data.content} selection={sel} onSelect={pickLines} label={`Source of ${path}`} wrap={!!file.data.file.language && DOC_LANGUAGES.has(file.data.file.language)} language={file.data.file.language} />
               </>
             )}
           </Card>

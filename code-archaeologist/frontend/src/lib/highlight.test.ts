@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest'
+import { highlightLines, languageIsHighlighted } from './highlight'
+
+function kinds(line: { text: string; kind: string }[]) {
+  return line.map((token) => `${token.kind}:${token.text}`)
+}
+
+describe('highlightLines', () => {
+  it('marks Python keywords, strings, comments and numbers', () => {
+    const [line] = highlightLines('def export_notes(request):  # check\n    return "notes"\n', 'python')
+    expect(kinds(line)).toEqual([
+      'keyword:def',
+      'plain: export_notes(request):  ',
+      'comment:# check',
+    ])
+    const second = highlightLines('def export_notes(request):  # check\n    return "notes"\n', 'python')[1]
+    expect(second.some((token) => token.kind === 'keyword' && token.text === 'return')).toBe(true)
+    expect(second.some((token) => token.kind === 'string' && token.text === '"notes"')).toBe(true)
+  })
+
+  it('keeps a Python triple-quoted string across lines', () => {
+    const lines = highlightLines('x = """one\ntwo"""\n', 'python')
+    expect(lines[0].some((token) => token.kind === 'string' && token.text.includes('"""one'))).toBe(true)
+    expect(lines[1].every((token) => token.kind === 'string')).toBe(true)
+  })
+
+  it('highlights TypeScript keywords and leaves unknown languages plain', () => {
+    const [line] = highlightLines('export function check(): number { return 1 }', 'typescript')
+    expect(line.some((token) => token.kind === 'keyword' && token.text === 'function')).toBe(true)
+    expect(line.some((token) => token.kind === 'number' && token.text === '1')).toBe(true)
+    expect(highlightLines('<script>alert(1)</script>', 'text')).toEqual([[{ text: '<script>alert(1)</script>', kind: 'plain' }]])
+    expect(languageIsHighlighted('python')).toBe(true)
+    expect(languageIsHighlighted('markdown')).toBe(false)
+  })
+
+  it('never drops source characters', () => {
+    const src = 'if (user) {\n  return check_permission(user, "notes:export")\n}\n'
+    const joined = highlightLines(src, 'javascript').map((line) => line.map((token) => token.text).join('')).join('\n')
+    expect(joined).toBe('if (user) {\n  return check_permission(user, "notes:export")\n}')
+  })
+})

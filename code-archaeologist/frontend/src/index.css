@@ -288,8 +288,14 @@ input[type='checkbox'] {
     background: rgba(12, 12, 12, 0.9);
   }
 
+  .code-table.code-wrap {
+    table-layout: fixed;
+    width: 100%;
+  }
+
   .code-wrap td:not(.code-gutter) {
     overflow-wrap: anywhere;
+    word-break: break-word;
   }
 
   .instrument-kicker {
@@ -315,6 +321,12 @@ input[type='checkbox'] {
   .code-line-selected .code-gutter {
     background: #3d3226;
   }
+
+  .tok-keyword { color: #e2b57a; }
+  .tok-string { color: #8fbf8a; }
+  .tok-comment { color: #9a9588; font-style: italic; }
+  .tok-number { color: #7eb6c9; }
+  .tok-builtin { color: #d4a08a; }
 
   .grid-15 {
     background-color: rgba(243, 239, 228, 0.78);
