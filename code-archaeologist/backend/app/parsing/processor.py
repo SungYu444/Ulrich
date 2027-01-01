@@ -51,12 +51,12 @@ class CodeProcessor:
             File.repository_id == repo_id, File.is_deleted.is_(False)))}
         resolver = ImportResolver(files, _go_module(session, repo_id))
         rows = session.execute(select(FileImport.id, FileImport.module, FileImport.resolved_path,
-                                      File.path, File.language)
+                                      File.path, File.language, FileImport.kind)
                                .join(File, File.id == FileImport.file_id)
                                .where(FileImport.repository_id == repo_id)).all()
         changed = 0
-        for imp_id, module, current, path, language in rows:
-            resolved = resolver.resolve(language, path, module)
+        for imp_id, module, current, path, language, kind in rows:
+            resolved = resolver.resolve(language, path, module, kind)
             if resolved != current:
                 session.execute(update(FileImport).where(FileImport.id == imp_id).values(resolved_path=resolved))
                 changed += 1
@@ -87,7 +87,7 @@ class ImportResolver:
                 self.dirs.add(d)
                 d = posixpath.dirname(d)
 
-    def resolve(self, language: str, importer: str, module: str) -> str | None:
+    def resolve(self, language: str, importer: str, module: str, kind: str | None = None) -> str | None:
         if language == "python":
             return self._python(importer, module)
         if language in ("javascript", "typescript", "tsx"):
@@ -105,7 +105,7 @@ class ImportResolver:
         if language == "ruby":
             return self._ruby(importer, module)
         if language in ("c", "cpp"):
-            return self._c_include(importer, module)
+            return self._c_include(importer, module, kind)
         return None
 
     def _python(self, importer: str, module: str) -> str | None:
@@ -273,8 +273,9 @@ class ImportResolver:
             candidates.append(f"{base}.rb")
         return self._first_file(candidates)
 
-    def _c_include(self, importer: str, module: str) -> str | None:
-        if not module or module.startswith("/"):
+    def _c_include(self, importer: str, module: str, kind: str | None = None) -> str | None:
+        # Angle-bracket includes are system headers, even when a local file has the same name.
+        if kind == "system" or not module or module.startswith("/"):
             return None
         local = posixpath.normpath(posixpath.join(posixpath.dirname(importer), module)).lstrip("/")
         candidates = []

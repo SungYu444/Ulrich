@@ -336,6 +336,13 @@ fun topLevel(): Int = 1
         (i.module, tuple(i.names), i.kind) for i in r.imports}
     assert not r.has_errors
 
+    recovered = parse_source("kotlin", "class Outer { class Inner { fun m() {} } }\n")
+    names = {s.qualified_name for s in recovered.symbols}
+    assert {"Outer", "Outer.Inner", "Outer.Inner.m"} <= names
+    wildcard = parse_source("kotlin", "import com.example.*\n")
+    assert ("com.example.*", ("*",), "import") in {
+        (i.module, tuple(i.names), i.kind) for i in wildcard.imports}
+
 
 def test_ruby_symbols():
     src = '''require "json"
@@ -390,6 +397,10 @@ typedef int Count;
     assert syms["Count"].kind == "type"
     assert ("authz.h", "include") in {(i.module, i.kind) for i in c.imports}
     assert ("stdio.h", "system") in {(i.module, i.kind) for i in c.imports}
+    pointers = parse_source("c", "int (*fp)(int);\nint fp2(int);\nchar *name(void);\n")
+    assert {s.name for s in pointers.symbols} == {"fp2", "name"}
+    methods = parse_source("cpp", "class A {\n public:\n  A();\n  ~A();\n  A& operator=(const A&);\n};\n")
+    assert {s.qualified_name for s in methods.symbols} >= {"A", "A.A", "A.~A", "A.operator="}
 
     cpp = parse_source("cpp", '''#include "authz.hpp"
 
@@ -521,6 +532,7 @@ def test_import_resolver_kotlin_ruby_c_cpp():
         "lib/notes/authz.rb",
         "app/client.rb",
         "include/authz.h",
+        "include/stdio.h",
         "src/authz.c",
         "src/authz.hpp",
     }
@@ -530,6 +542,6 @@ def test_import_resolver_kotlin_ruby_c_cpp():
     assert r.resolve("kotlin", "src/main/kotlin/com/example/notes/Authz.kt", "kotlin.collections.List") is None
     assert r.resolve("ruby", "app/client.rb", "notes/authz") == "lib/notes/authz.rb"
     assert r.resolve("ruby", "app/client.rb", "json") is None
-    assert r.resolve("c", "src/authz.c", "authz.h") == "include/authz.h"
-    assert r.resolve("c", "src/authz.c", "stdio.h") is None
-    assert r.resolve("cpp", "src/main.cpp", "authz.hpp") == "src/authz.hpp"
+    assert r.resolve("c", "src/authz.c", "authz.h", "include") == "include/authz.h"
+    assert r.resolve("c", "src/authz.c", "stdio.h", "system") is None
+    assert r.resolve("cpp", "src/main.cpp", "authz.hpp", "include") == "src/authz.hpp"

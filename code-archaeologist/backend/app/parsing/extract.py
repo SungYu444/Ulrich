@@ -165,8 +165,8 @@ def _named_child_text(node: Node, types: tuple[str, ...]) -> str:
 def _c_declarator_name(node: Node | None) -> str:
     if node is None:
         return ""
-    if node.type in ("identifier", "field_identifier", "type_identifier"):
-        return _text(node)
+    if node.type in ("identifier", "field_identifier", "type_identifier", "destructor_name", "operator_name"):
+        return re.sub(r"\s+", "", _text(node))
     inner = node.child_by_field_name("declarator")
     if inner is not None:
         return _c_declarator_name(inner)
@@ -702,7 +702,40 @@ class _CSharpExtractor(_Extractor):
 class _KotlinExtractor(_Extractor):
     def visit_block(self, node: Node, parents: list[str]) -> None:
         for child in node.named_children:
-            self._decl(child, parents)
+            if child.type == "ERROR" or (child.has_error and child.type not in (
+                    "class_declaration", "object_declaration", "function_declaration",
+                    "property_declaration", "import", "companion_object")):
+                self._recover(child, parents)
+            else:
+                self._decl(child, parents)
+
+    def _recover(self, node: Node, parents: list[str]) -> None:
+        """Recover declarations from a Kotlin ERROR node, including one-line class bodies."""
+        scopes = [list(parents)]
+        pending: str | None = None
+        opened: str | None = None
+        for child in node.children:
+            if child.type == "ERROR":
+                self._recover(child, scopes[-1])
+            elif child.type in ("class", "interface", "object"):
+                pending = "interface" if child.type == "interface" else "class"
+            elif child.type == "identifier" and pending:
+                kind = pending
+                pending = None
+                name = _text(child)
+                qualified = self.add(child, child, name, kind, scopes[-1], None)
+                opened = qualified
+            elif child.type == "{":
+                if opened:
+                    scopes.append(opened.split("."))
+                    opened = None
+            elif child.type == "}":
+                if len(scopes) > 1:
+                    scopes.pop()
+            elif child.type == "function_declaration":
+                self._decl(child, scopes[-1])
+            elif child.is_named and child.type not in ("identifier", "class_body", "function_body", "block"):
+                self._decl(child, scopes[-1])
 
     def _decl(self, child: Node, parents: list[str]) -> None:
         t = child.type
@@ -743,12 +776,17 @@ class _KotlinExtractor(_Extractor):
         elif t == "import":
             target = _named_child_text(child, ("qualified_identifier", "identifier"))
             if target:
+                wildcard = any(c.type == "*" for c in child.children)
+                module = f"{target}.*" if wildcard else target
+                names = ["*"] if wildcard else [target.rsplit(".", 1)[-1]]
                 self.result.imports.append(ExtractedImport(
-                    module=target, names=[target.rsplit(".", 1)[-1]], line=child.start_point[0] + 1))
+                    module=module, names=names, line=child.start_point[0] + 1))
 
     def _type_body(self, body: Node, parents: list[str]) -> None:
         for member in body.named_children:
-            if member.type == "companion_object":
+            if member.type == "ERROR":
+                self._recover(member, parents)
+            elif member.type == "companion_object":
                 nested = next((c for c in member.named_children if c.type == "class_body"), None)
                 if nested is not None:
                     self._type_body(nested, parents)
@@ -841,15 +879,16 @@ class _CFamilyExtractor(_Extractor):
     def _type_body(self, body: Node, parents: list[str]) -> None:
         for member in body.named_children:
             if member.type in ("function_definition", "declaration"):
-                name = _c_declarator_name(member.child_by_field_name("declarator"))
-                if name and any(n.type == "function_declarator" for n in _walk(member)):
-                    self.add(member, member, name, "method", parents, _leading_comments(member))
+                if _c_function_declarator(member) is not None:
+                    name = _c_declarator_name(member.child_by_field_name("declarator"))
+                    if name:
+                        self.add(member, member, name, "method", parents, _leading_comments(member))
             elif member.type == "field_declaration":
                 name = _c_declarator_name(member.child_by_field_name("declarator")) or _named_child_text(
                     member, ("field_identifier", "identifier"))
                 if not name:
                     continue
-                if any(n.type == "function_declarator" for n in _walk(member)):
+                if _c_function_declarator(member) is not None:
                     self.add(member, member, name, "method", parents, _leading_comments(member))
                 else:
                     self.add(member, member, name, "variable", parents, _leading_comments(member),
@@ -875,10 +914,11 @@ class _CFamilyExtractor(_Extractor):
             self.add(node, node, name, "method" if parents else "function", parents, _leading_comments(node))
 
     def _declaration(self, node: Node, parents: list[str]) -> None:
-        if any(n.type == "function_declarator" for n in _walk(node)):
-            name = _c_declarator_name(node.child_by_field_name("declarator"))
-            if name:
-                self.add(node, node, name, "method" if parents else "function", parents, _leading_comments(node))
+        if _c_function_declarator(node) is None:
+            return
+        name = _c_declarator_name(node.child_by_field_name("declarator"))
+        if name:
+            self.add(node, node, name, "method" if parents else "function", parents, _leading_comments(node))
 
     def _include(self, node: Node) -> None:
         path_node = node.child_by_field_name("path")
@@ -907,6 +947,18 @@ _EXTRACTORS: dict[str, type[_Extractor]] = {
     "c": _CFamilyExtractor,
     "cpp": _CFamilyExtractor,
 }
+
+
+def _c_function_declarator(node: Node) -> Node | None:
+    """Return the function declarator for a real function, not a function pointer."""
+    for item in _walk(node):
+        if item.type != "function_declarator":
+            continue
+        inner = item.child_by_field_name("declarator")
+        if inner is not None and inner.type == "parenthesized_declarator":
+            return None
+        return item
+    return None
 
 
 def parse_source(language: str, source: str | bytes) -> ParseResult:

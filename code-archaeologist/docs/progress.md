@@ -857,6 +857,10 @@ Import resolution stays inside the repository:
 **Tests executed on this Linux host:** `uv run pytest -q` → **125 passed**. `ruff check` clean.
 Not verified: real-world Kotlin, Ruby, C or C++ repositories.
 
+Review fixes: one-line Kotlin class bodies are recovered from parse errors, wildcard imports keep
+`.*`, C function pointers are not stored as functions, C++ destructors and operators keep their
+names, and angle-bracket includes are not resolved to a local file with the same name.
+
 ## Code browser syntax highlighting
 
 The code view highlights Python, JavaScript, TypeScript, TSX, Go, Java, Rust and C#. Tokens are
