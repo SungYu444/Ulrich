@@ -87,6 +87,30 @@ const SPECS: Record<string, LangSpec> = {
     keywords: words('abstract as base bool break byte case catch char checked class const continue decimal default delegate do double else enum event explicit extern false finally fixed float for foreach goto if implicit in int interface internal is lock long namespace new null object operator out override params private protected public readonly record ref return sbyte sealed short sizeof stackalloc static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort using virtual void volatile while var async await'),
     builtins: words('Console String Object List Dictionary Task'),
   },
+  kotlin: {
+    lineComments: ['//'],
+    blockComments: [['/*', '*/']],
+    strings: [
+      { start: '"""', end: '"""', escape: true, multiline: true },
+      ...C_STRINGS,
+    ],
+    keywords: words('as break class continue do else false for fun if in interface is null object package return super this throw true try typealias typeof val var when while by catch constructor delegate dynamic field file finally get import init param property receiver set setparam where actual abstract annotation companion const crossinline data enum expect external final infix inline inner internal lateinit noinline open operator out override private protected public reified sealed suspend tailrec vararg'),
+    builtins: words('Any Boolean Int Long String Unit List Map'),
+  },
+  ruby: {
+    lineComments: ['#'],
+    blockComments: [],
+    strings: C_STRINGS,
+    keywords: words('BEGIN END alias and begin break case class def defined? do else elsif end ensure false for if in module next nil not or redo rescue retry return self super then true undef unless until when while yield require require_relative'),
+    builtins: words('Array Hash String Integer'),
+  },
+  c: {
+    lineComments: ['//', '#'],
+    blockComments: [['/*', '*/']],
+    strings: C_STRINGS,
+    keywords: words('auto break case char const continue default do double else enum extern float for goto if inline int long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while _Bool _Complex _Imaginary'),
+    builtins: words('NULL size_t'),
+  },
 }
 
 SPECS.typescript = {
@@ -94,6 +118,11 @@ SPECS.typescript = {
   keywords: words(`${[...SPECS.javascript.keywords].join(' ')} abstract any as asserts boolean declare enum implements infer interface is keyof module namespace never readonly require type unknown`),
 }
 SPECS.tsx = SPECS.typescript
+SPECS.cpp = {
+  ...SPECS.c,
+  keywords: words(`${[...SPECS.c.keywords].join(' ')} bool catch class const_cast delete dynamic_cast explicit export false friend mutable namespace new noexcept nullptr operator private protected public reinterpret_cast static_cast template this throw true try typename using virtual`),
+  builtins: words('NULL size_t std string vector'),
+}
 
 const ALIASES: Record<string, string> = {
   py: 'python',

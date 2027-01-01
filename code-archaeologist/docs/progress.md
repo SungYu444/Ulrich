@@ -863,7 +863,7 @@ names, and angle-bracket includes are not resolved to a local file with the same
 
 ## Code browser syntax highlighting
 
-The code view highlights Python, JavaScript, TypeScript, TSX, Go, Java, Rust and C#. Tokens are
+The code view highlights Python, JavaScript, TypeScript, TSX, Go, Java, Rust, C#, Kotlin, Ruby, C and C++. Tokens are
 rendered as React text nodes, so repository source is never interpreted as HTML. Unknown languages
 and documentation files stay plain text. Line selection and the dark instrument panel are unchanged.
 Documentation wrapping now uses a fixed table layout so long lines stay inside the code pane on
