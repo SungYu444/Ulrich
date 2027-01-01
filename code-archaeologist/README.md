@@ -219,8 +219,8 @@ keeps documented and undocumented reasons apart, not that it matches a general b
   `docs/progress.md`.
 - **Redaction** is pattern-based and best-effort. Raw commit messages are stored unredacted in the
   database; they are redacted on output.
-- **Code browser** highlights Python, JavaScript, TypeScript, TSX, Go, Java, Rust and C#. Other
-  languages stay plain text. The VS Code extension is not published to the
+- **Code browser** highlights Python, JavaScript, TypeScript, TSX, Go, Java, Rust, C#, Kotlin, Ruby,
+  C and C++. Other languages stay plain text. The VS Code extension is not published to the
   Marketplace, and its webview link clicks were not automated (the link allowlist is unit-tested).
 - **Quality measurement** has been done only on the fixture repository.
 
