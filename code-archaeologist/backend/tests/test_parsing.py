@@ -300,6 +300,117 @@ public class Authz
     assert not r.has_errors
 
 
+def test_kotlin_symbols():
+    src = '''package com.example.notes
+import com.example.notes.auth.Checker
+
+/** Permission checks. */
+class Authz {
+    val limit = 10
+    fun checkPermission(user: String): Boolean {
+        return true
+    }
+    companion object {
+        fun create(): Authz = Authz()
+    }
+}
+
+interface Checker {
+    fun check(): Boolean
+}
+
+enum class Role { ADMIN }
+fun topLevel(): Int = 1
+'''
+    r = parse_source("kotlin", src)
+    syms = _by_name(r)
+    assert syms["Authz"].kind == "class" and syms["Authz"].docstring == "Permission checks."
+    assert syms["Authz.limit"].kind == "variable"
+    assert syms["Authz.checkPermission"].kind == "method"
+    assert syms["Authz.create"].kind == "method"
+    assert syms["Checker"].kind == "interface"
+    assert syms["Checker.check"].kind == "method"
+    assert syms["Role"].kind == "enum"
+    assert syms["topLevel"].kind == "function"
+    assert ("com.example.notes.auth.Checker", ("Checker",), "import") in {
+        (i.module, tuple(i.names), i.kind) for i in r.imports}
+    assert not r.has_errors
+
+
+def test_ruby_symbols():
+    src = '''require "json"
+require_relative "authz"
+
+# Permission checks.
+class Authz
+  LIMIT = 10
+  def check_permission(user)
+    true
+  end
+  def self.build
+    new
+  end
+end
+
+def helper
+end
+'''
+    r = parse_source("ruby", src)
+    syms = _by_name(r)
+    assert syms["Authz"].kind == "class" and syms["Authz"].docstring == "Permission checks."
+    assert syms["Authz.LIMIT"].kind == "variable"
+    assert syms["Authz.check_permission"].kind == "method"
+    assert syms["Authz.build"].kind == "method"
+    assert syms["helper"].kind == "function"
+    mods = {(i.module, i.kind) for i in r.imports}
+    assert ("json", "import") in mods
+    assert ("authz", "relative") in mods
+    assert not r.has_errors
+
+
+def test_c_and_cpp_symbols():
+    c = parse_source("c", '''#include "authz.h"
+#include <stdio.h>
+
+/* Permission checks. */
+int check_permission(const char *user) {
+    return 1;
+}
+
+struct Authz { int n; };
+enum Role { ADMIN };
+typedef int Count;
+''')
+    syms = _by_name(c)
+    assert syms["check_permission"].kind == "function"
+    assert syms["check_permission"].docstring == "Permission checks."
+    assert syms["Authz"].kind == "struct"
+    assert syms["Authz.n"].kind == "variable"
+    assert syms["Role"].kind == "enum"
+    assert syms["Count"].kind == "type"
+    assert ("authz.h", "include") in {(i.module, i.kind) for i in c.imports}
+    assert ("stdio.h", "system") in {(i.module, i.kind) for i in c.imports}
+
+    cpp = parse_source("cpp", '''#include "authz.hpp"
+
+namespace notes {
+class Authz {
+public:
+    // Permission checks.
+    bool checkPermission();
+};
+bool Authz::checkPermission() { return true; }
+}
+int top() { return 1; }
+''')
+    syms = _by_name(cpp)
+    assert syms["notes.Authz"].kind == "class"
+    assert syms["notes.Authz.checkPermission"].kind == "method"
+    assert syms["notes.Authz.checkPermission#2"].kind == "method"
+    assert syms["top"].kind == "function"
+    assert not cpp.has_errors
+
+
 def test_new_language_syntax_errors_are_tolerated():
     r = parse_source("java", "class Ok { void m() {} }\nclass Broken {\n")
     assert r.has_errors
@@ -310,15 +421,31 @@ def test_new_language_syntax_errors_are_tolerated():
     r = parse_source("csharp", "class Ok { void M() {} }\nclass Broken {\n")
     assert r.has_errors
     assert "Ok" in _by_name(r)
+    r = parse_source("kotlin", "fun ok(): Int = 1\nfun broken(\n")
+    assert r.has_errors
+    assert "ok" in _by_name(r)
+    r = parse_source("ruby", "def ok; 1; end\ndef broken(\n")
+    assert r.has_errors
+    assert "ok" in _by_name(r)
+    r = parse_source("c", "int ok(void) { return 1; }\nint broken( {\n")
+    assert r.has_errors
+    assert "ok" in _by_name(r)
+    r = parse_source("cpp", "int ok() { return 1; }\nint broken( {\n")
+    assert r.has_errors
+    assert "ok" in _by_name(r)
 
 
 def test_detect_language_and_supported_set():
     assert detect_language("src/Authz.java") == "java"
     assert detect_language("src/lib.rs") == "rust"
     assert detect_language("Program.cs") == "csharp"
+    assert detect_language("src/Authz.kt") == "kotlin"
+    assert detect_language("lib/authz.rb") == "ruby"
+    assert detect_language("src/authz.c") == "c"
+    assert detect_language("src/authz.cpp") == "cpp"
     assert detect_language("src/authz.py") == "python"
     assert CODE_LANGUAGES == set(SUPPORTED_LANGUAGES)
-    assert {"java", "rust", "csharp"} <= SUPPORTED_LANGUAGES
+    assert {"java", "rust", "csharp", "kotlin", "ruby", "c", "cpp"} <= SUPPORTED_LANGUAGES
 
 
 def test_syntax_errors_are_tolerated():
@@ -385,3 +512,24 @@ def test_import_resolver_java_rust_csharp():
     assert r.resolve("csharp", "Program.cs", "Example.Notes.Authz") == "Example/Notes/Authz.cs"
     assert r.resolve("csharp", "Program.cs", "Example.Notes") == "Example/Notes"
     assert r.resolve("csharp", "Program.cs", "System") is None
+
+
+def test_import_resolver_kotlin_ruby_c_cpp():
+    files = {
+        "src/main/kotlin/com/example/notes/Authz.kt",
+        "src/main/kotlin/com/example/notes/auth/Checker.kt",
+        "lib/notes/authz.rb",
+        "app/client.rb",
+        "include/authz.h",
+        "src/authz.c",
+        "src/authz.hpp",
+    }
+    r = ImportResolver(files)
+    assert r.resolve("kotlin", "src/main/kotlin/com/example/notes/Authz.kt",
+                     "com.example.notes.auth.Checker") == "src/main/kotlin/com/example/notes/auth/Checker.kt"
+    assert r.resolve("kotlin", "src/main/kotlin/com/example/notes/Authz.kt", "kotlin.collections.List") is None
+    assert r.resolve("ruby", "app/client.rb", "notes/authz") == "lib/notes/authz.rb"
+    assert r.resolve("ruby", "app/client.rb", "json") is None
+    assert r.resolve("c", "src/authz.c", "authz.h") == "include/authz.h"
+    assert r.resolve("c", "src/authz.c", "stdio.h") is None
+    assert r.resolve("cpp", "src/main.cpp", "authz.hpp") == "src/authz.hpp"

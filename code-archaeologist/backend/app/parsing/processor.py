@@ -100,6 +100,12 @@ class ImportResolver:
             return self._rust(importer, module)
         if language == "csharp":
             return self._csharp(module)
+        if language == "kotlin":
+            return self._kotlin(module)
+        if language == "ruby":
+            return self._ruby(importer, module)
+        if language in ("c", "cpp"):
+            return self._c_include(importer, module)
         return None
 
     def _python(self, importer: str, module: str) -> str | None:
@@ -237,6 +243,45 @@ class ImportResolver:
             if found:
                 return found
         return self._rust_lookup(crate_root, parts)
+
+    def _kotlin(self, module: str) -> str | None:
+        name = module[:-2] if module.endswith(".*") else module
+        parts = [p for p in name.split(".") if p]
+        if not parts:
+            return None
+        roots = ("", "src/main/kotlin", "src/test/kotlin", "src/kotlin", "src", "kotlin")
+        stems = ["/".join(parts[:i]) for i in range(len(parts), 0, -1)]
+        for stem in stems:
+            for root in roots:
+                base = posixpath.join(root, stem) if root else stem
+                found = self._first_file([f"{base}.kt"])
+                if found:
+                    return found
+                if base in self.dirs:
+                    return base
+        return None
+
+    def _ruby(self, importer: str, module: str) -> str | None:
+        if not module or module.startswith("/"):
+            return None
+        rel = module[:-3] if module.endswith(".rb") else module
+        candidates = []
+        if not module.startswith("."):
+            candidates.extend([f"{rel}.rb", f"lib/{rel}.rb"])
+        base = posixpath.normpath(posixpath.join(posixpath.dirname(importer), rel)).lstrip("/")
+        if not base.startswith(".."):
+            candidates.append(f"{base}.rb")
+        return self._first_file(candidates)
+
+    def _c_include(self, importer: str, module: str) -> str | None:
+        if not module or module.startswith("/"):
+            return None
+        local = posixpath.normpath(posixpath.join(posixpath.dirname(importer), module)).lstrip("/")
+        candidates = []
+        if not local.startswith(".."):
+            candidates.append(local)
+        candidates.extend([module, f"include/{module}", f"src/{module}"])
+        return self._first_file(candidates)
 
     def _csharp(self, module: str) -> str | None:
         parts = [p for p in module.split(".") if p]

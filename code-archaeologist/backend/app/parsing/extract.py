@@ -1,6 +1,7 @@
 """Deterministic source-code symbol and import extraction with Tree-sitter.
 
-Supported languages: Python, JavaScript, TypeScript, TSX, Go, Java, Rust, C#. To add a language,
+Supported languages: Python, JavaScript, TypeScript, TSX, Go, Java, Rust, C#, Kotlin, Ruby, C, C++.
+To add a language,
 register a grammar in ``_grammar_loaders`` and an extractor class in ``_EXTRACTORS``.
 """
 
@@ -47,11 +48,15 @@ class ParseResult:
 
 
 def _grammar_loaders() -> dict[str, Callable[[], object]]:
+    import tree_sitter_c
     import tree_sitter_c_sharp
+    import tree_sitter_cpp
     import tree_sitter_go
     import tree_sitter_java
     import tree_sitter_javascript
+    import tree_sitter_kotlin
     import tree_sitter_python
+    import tree_sitter_ruby
     import tree_sitter_rust
     import tree_sitter_typescript
 
@@ -64,11 +69,16 @@ def _grammar_loaders() -> dict[str, Callable[[], object]]:
         "java": tree_sitter_java.language,
         "rust": tree_sitter_rust.language,
         "csharp": tree_sitter_c_sharp.language,
+        "kotlin": tree_sitter_kotlin.language,
+        "ruby": tree_sitter_ruby.language,
+        "c": tree_sitter_c.language,
+        "cpp": tree_sitter_cpp.language,
     }
 
 
 SUPPORTED_LANGUAGES = frozenset({
     "python", "javascript", "typescript", "tsx", "go", "java", "rust", "csharp",
+    "kotlin", "ruby", "c", "cpp",
 })
 
 
@@ -143,6 +153,28 @@ def _leading_comments(node: Node) -> str | None:
 
 def _field_text(node: Node, field: str = "name") -> str:
     return _text(node.child_by_field_name(field))
+
+
+def _named_child_text(node: Node, types: tuple[str, ...]) -> str:
+    for child in node.named_children:
+        if child.type in types:
+            return _text(child)
+    return ""
+
+
+def _c_declarator_name(node: Node | None) -> str:
+    if node is None:
+        return ""
+    if node.type in ("identifier", "field_identifier", "type_identifier"):
+        return _text(node)
+    inner = node.child_by_field_name("declarator")
+    if inner is not None:
+        return _c_declarator_name(inner)
+    for child in node.named_children:
+        name = _c_declarator_name(child)
+        if name:
+            return name
+    return ""
 
 
 class _Extractor:
@@ -667,6 +699,200 @@ class _CSharpExtractor(_Extractor):
             module=module, names=names, line=node.start_point[0] + 1, kind=kind))
 
 
+class _KotlinExtractor(_Extractor):
+    def visit_block(self, node: Node, parents: list[str]) -> None:
+        for child in node.named_children:
+            self._decl(child, parents)
+
+    def _decl(self, child: Node, parents: list[str]) -> None:
+        t = child.type
+        if t == "class_declaration":
+            name = _field_text(child) or _named_child_text(child, ("identifier",))
+            if not name:
+                return
+            kind = "class"
+            if any(c.type == "interface" for c in child.children):
+                kind = "interface"
+            elif any(c.type == "modifiers" and "enum" in _text(c) for c in child.children):
+                kind = "enum"
+            q = self.add(child, child, name, kind, parents, _leading_comments(child))
+            body = child.child_by_field_name("body") or next(
+                (c for c in child.named_children if c.type in ("class_body", "enum_class_body")), None)
+            if body is not None:
+                self._type_body(body, q.split("."))
+        elif t == "object_declaration":
+            name = _field_text(child) or _named_child_text(child, ("identifier",))
+            if not name:
+                return
+            q = self.add(child, child, name, "class", parents, _leading_comments(child))
+            body = next((c for c in child.named_children if c.type == "class_body"), None)
+            if body is not None:
+                self._type_body(body, q.split("."))
+        elif t == "function_declaration":
+            name = _field_text(child) or _named_child_text(child, ("identifier",))
+            if name:
+                self.add(child, child, name, "method" if parents else "function", parents, _leading_comments(child))
+        elif t == "property_declaration":
+            name = _named_child_text(child, ("variable_declaration",))
+            if not name:
+                decl = next((c for c in child.named_children if c.type == "variable_declaration"), None)
+                name = _named_child_text(decl, ("identifier",)) if decl is not None else ""
+            if name:
+                self.add(child, child, name, "variable", parents, _leading_comments(child),
+                         signature=re.sub(r"\s+", " ", _text(child))[:MAX_SIGNATURE])
+        elif t == "import":
+            target = _named_child_text(child, ("qualified_identifier", "identifier"))
+            if target:
+                self.result.imports.append(ExtractedImport(
+                    module=target, names=[target.rsplit(".", 1)[-1]], line=child.start_point[0] + 1))
+
+    def _type_body(self, body: Node, parents: list[str]) -> None:
+        for member in body.named_children:
+            if member.type == "companion_object":
+                nested = next((c for c in member.named_children if c.type == "class_body"), None)
+                if nested is not None:
+                    self._type_body(nested, parents)
+            else:
+                self._decl(member, parents)
+
+
+class _RubyExtractor(_Extractor):
+    def visit_block(self, node: Node, parents: list[str]) -> None:
+        for child in node.named_children:
+            self._decl(child, parents)
+
+    def _decl(self, child: Node, parents: list[str]) -> None:
+        t = child.type
+        if t in ("class", "module"):
+            name = _field_text(child) or _named_child_text(child, ("constant", "scope_resolution"))
+            if not name:
+                return
+            kind = "class" if t == "class" else "interface"
+            q = self.add(child, child, name, kind, parents, _leading_comments(child))
+            body = child.child_by_field_name("body")
+            if body is not None:
+                self.visit_block(body, q.split("."))
+        elif t in ("method", "singleton_method"):
+            name = _field_text(child) or _named_child_text(child, ("identifier",))
+            if name:
+                self.add(child, child, name, "method" if parents else "function", parents, _leading_comments(child))
+        elif t == "assignment":
+            left = child.child_by_field_name("left")
+            if left is not None and left.type == "constant":
+                self.add(child, child, _text(left), "variable", parents, _leading_comments(child),
+                         signature=re.sub(r"\s+", " ", _text(child))[:MAX_SIGNATURE])
+        elif t == "call":
+            self._require(child)
+
+    def _require(self, node: Node) -> None:
+        method = node.child_by_field_name("method") or (node.named_children[0] if node.named_children else None)
+        if method is None or _text(method) not in ("require", "require_relative"):
+            return
+        arg = None
+        args = node.child_by_field_name("arguments")
+        if args is not None:
+            arg = next((c for c in args.named_children if c.type == "string"), None)
+        if arg is None:
+            return
+        content = next((c for c in arg.named_children if c.type == "string_content"), None)
+        module = _text(content) if content is not None else _text(arg).strip("\"'")
+        if module:
+            self.result.imports.append(ExtractedImport(
+                module=module, names=[], line=node.start_point[0] + 1,
+                kind="relative" if _text(method) == "require_relative" else "import"))
+
+
+class _CFamilyExtractor(_Extractor):
+    def visit_block(self, node: Node, parents: list[str]) -> None:
+        for child in node.named_children:
+            self._decl(child, parents)
+
+    def _decl(self, child: Node, parents: list[str]) -> None:
+        t = child.type
+        if t == "namespace_definition":
+            name = _field_text(child) or _named_child_text(child, ("namespace_identifier", "identifier"))
+            body = child.child_by_field_name("body")
+            if body is not None:
+                self.visit_block(body, [*parents, name] if name else parents)
+        elif t in ("class_specifier", "struct_specifier", "union_specifier", "enum_specifier"):
+            name = _field_text(child) or _named_child_text(child, ("type_identifier",))
+            if not name:
+                return
+            kind = {"class_specifier": "class", "struct_specifier": "struct",
+                    "union_specifier": "struct", "enum_specifier": "enum"}[t]
+            q = self.add(child, child, name, kind, parents, _leading_comments(child))
+            body = child.child_by_field_name("body")
+            if body is not None and t in ("class_specifier", "struct_specifier"):
+                self._type_body(body, q.split("."))
+        elif t == "function_definition":
+            self._function(child, parents)
+        elif t == "declaration":
+            self._declaration(child, parents)
+        elif t == "type_definition":
+            name = _c_declarator_name(child.child_by_field_name("declarator"))
+            if name:
+                self.add(child, child, name, "type", parents, _leading_comments(child),
+                         signature=re.sub(r"\s+", " ", _text(child))[:MAX_SIGNATURE])
+        elif t == "preproc_include":
+            self._include(child)
+        elif t in ("linkage_specification", "declaration_list", "field_declaration_list"):
+            self.visit_block(child, parents)
+
+    def _type_body(self, body: Node, parents: list[str]) -> None:
+        for member in body.named_children:
+            if member.type in ("function_definition", "declaration"):
+                name = _c_declarator_name(member.child_by_field_name("declarator"))
+                if name and any(n.type == "function_declarator" for n in _walk(member)):
+                    self.add(member, member, name, "method", parents, _leading_comments(member))
+            elif member.type == "field_declaration":
+                name = _c_declarator_name(member.child_by_field_name("declarator")) or _named_child_text(
+                    member, ("field_identifier", "identifier"))
+                if not name:
+                    continue
+                if any(n.type == "function_declarator" for n in _walk(member)):
+                    self.add(member, member, name, "method", parents, _leading_comments(member))
+                else:
+                    self.add(member, member, name, "variable", parents, _leading_comments(member),
+                             signature=re.sub(r"\s+", " ", _text(member))[:MAX_SIGNATURE])
+            elif member.type in ("class_specifier", "struct_specifier", "enum_specifier"):
+                self._decl(member, parents)
+
+    def _function(self, node: Node, parents: list[str]) -> None:
+        declarator = node.child_by_field_name("declarator")
+        qualified = None
+        if declarator is not None:
+            qualified = next((n for n in _walk(declarator) if n.type == "qualified_identifier"), None)
+        if qualified is not None:
+            parts = [p for p in _text(qualified).replace(" ", "").split("::") if p]
+            if len(parts) >= 2:
+                owner = parts[:-1]
+                if parents and owner[:len(parents)] != parents:
+                    owner = [*parents, *owner]
+                self.add(node, node, parts[-1], "method", owner, _leading_comments(node))
+                return
+        name = _c_declarator_name(declarator)
+        if name:
+            self.add(node, node, name, "method" if parents else "function", parents, _leading_comments(node))
+
+    def _declaration(self, node: Node, parents: list[str]) -> None:
+        if any(n.type == "function_declarator" for n in _walk(node)):
+            name = _c_declarator_name(node.child_by_field_name("declarator"))
+            if name:
+                self.add(node, node, name, "method" if parents else "function", parents, _leading_comments(node))
+
+    def _include(self, node: Node) -> None:
+        path_node = node.child_by_field_name("path")
+        if path_node is None:
+            return
+        raw = _text(path_node)
+        module = raw.strip('"<>')
+        if not module:
+            return
+        kind = "system" if raw.startswith("<") else "include"
+        self.result.imports.append(ExtractedImport(
+            module=module, names=[], line=node.start_point[0] + 1, kind=kind))
+
+
 _EXTRACTORS: dict[str, type[_Extractor]] = {
     "python": _PythonExtractor,
     "javascript": _JsExtractor,
@@ -676,6 +902,10 @@ _EXTRACTORS: dict[str, type[_Extractor]] = {
     "java": _JavaExtractor,
     "rust": _RustExtractor,
     "csharp": _CSharpExtractor,
+    "kotlin": _KotlinExtractor,
+    "ruby": _RubyExtractor,
+    "c": _CFamilyExtractor,
+    "cpp": _CFamilyExtractor,
 }
 
 
