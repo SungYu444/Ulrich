@@ -27,8 +27,9 @@ index run would waste time and would be expensive with a non-local embedder.
   feature hashing. It is lexical, not semantic.
   - `fastembed` (local ONNX) and `ollama` are optional.
   - Ollama is refused at a non-loopback URL unless `ALLOW_CLOUD_LLM=true`.
-- The vector column has no fixed dimension, so models can be switched. As a result there is no
-  HNSW or IVFFlat index; vector search is an exact scan within one repository.
+- The vector column has no fixed dimension, so models can be switched. Exact search remains
+  the default. An optional HNSW expression index per observed dimension is described in
+  ADR 0009.
 
 ## Consequences
 
@@ -36,5 +37,5 @@ index run would waste time and would be expensive with a non-local embedder.
   `test_evidence_refresh_is_incremental`.
 - The refresh still reads every source row (O(repo)). This took about 3.2 s for 1,901 items on
   itsdangerous and is acceptable for an MVP.
-- An approximate-nearest-neighbour index needs a fixed dimension per deployment; this is future
-  work for large repositories.
+- An approximate-nearest-neighbour index needs a fixed dimension. ADR 0009 adds an optional
+  per-dimension HNSW index without fixing the column type.

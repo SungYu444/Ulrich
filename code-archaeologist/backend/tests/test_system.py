@@ -7,7 +7,8 @@ def test_system_reports_local_defaults(client):
     body = client.get("/api/system").json()
     assert body["deployment_mode"] == "local" and body["api_key_required"] is False
     assert body["llm"]["provider"] == "none" and body["llm"]["model"] is None
-    assert body["embeddings"] == {"provider": "hash", "model": None, "leaves_machine": False}
+    assert body["embeddings"] == {"provider": "hash", "model": None, "leaves_machine": False,
+                                  "vector_search": "exact"}
     assert body["github"] == {"token_configured": False}
 
 

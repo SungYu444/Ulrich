@@ -60,6 +60,7 @@ not occur. If it does, check that the registered path is the repository root.
 | 403 `remote_ai_not_allowed` | The LLM or Ollama URL is not local. Sending repository text off-host needs `ALLOW_CLOUD_LLM=true`, plus `allow_cloud_llm` on both the repository and the request. |
 | 400 `embedding_unavailable` | `EMBEDDING_PROVIDER=fastembed` without the extra, or Ollama rejected the embed request. Run `uv sync --extra fastembed`, or set `EMBEDDING_MODEL` to an installed Ollama embedding model such as `all-minilm`. The default model id is for fastembed. |
 | After changing `EMBEDDING_PROVIDER`, vector signals disappear | Rows are only compared with embeddings from the active model. Re-index (`{"full": true}`) to re-embed. |
+| `VECTOR_SEARCH=hnsw` but search warns that the HNSW index is unavailable | The index is built after embeddings exist. Re-index, or leave `VECTOR_SEARCH=exact`. Search falls back to the exact scan. |
 | `[REDACTED:…]` appears in code or messages | A secret pattern was detected and redacted on purpose. The original text stays in your repository. |
 
 ## Tests

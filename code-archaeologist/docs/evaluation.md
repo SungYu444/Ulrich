@@ -351,3 +351,45 @@ and does not add unsupported claims. Optional LLM narration can stay available b
 `narrator=llm`, with citation checks and fallback. Do not switch the default unless a later
 evaluation on real repositories shows that accepted claims remain supported and the latency
 cost is acceptable.
+
+## Exact versus HNSW vector search
+
+Measured on 2026-12-25 on Linux 6.12, Python 3.12.16, embedded PostgreSQL, hash embeddings.
+Reproduce with `uv run python ../scripts/evaluate_ann.py` from `backend/`. Exact search remains
+the default (`VECTOR_SEARCH=exact`).
+
+### Fixture hybrid search (49 evidence rows)
+
+On this fixture the planner did **not** use the HNSW index. Both modes scanned
+`ix_evidence_repo_path` and sorted by cosine distance. Hybrid ranks can still differ because
+the HNSW query casts to `vector(384)` and does not add the exact scan's `id` tie-break.
+
+| Mode | Targeted R@5 / R@10 / MRR | Untargeted R@5 / R@10 / MRR | Hybrid search p50 / p95 (ms), targeted | Vector SQL p50 / p95 (ms) |
+|---|---|---|---|---|
+| exact | 0.886 / 1.0 / 0.679 | 0.65 / 0.90 / 0.696 | 32.8 / 43.7 | 0.3 / 0.4 |
+| hnsw | 0.886 / 1.0 / 0.679 | 0.75 / 0.95 / 0.748 | 30.1 / 37.3 | 0.3 / 0.5 |
+
+Targeted top-10 lists were identical on 15 of 22 questions (mean Jaccard 0.914). Untargeted
+top-10 lists were identical on 2 of 10 questions (mean Jaccard 0.855). No search fell back
+from HNSW to exact.
+
+### Synthetic 5,000-row corpus
+
+5,000 hash-embedded synthetic documents, 20 hash queries, `hnsw.ef_search=100`. Here the
+planner used `ix_evidence_hnsw_384` for the HNSW query and a sequential scan for exact search.
+
+| Mode | Vector SQL p50 / p95 (ms) | Planner used HNSW | Mean recall@50 versus exact |
+|---|---|---|---|
+| exact | 1.9 / 4.6 | no | 1.0 |
+| hnsw | 0.9 / 1.3 | yes | 0.647 |
+
+HNSW was faster on this corpus and recovered about two thirds of the exact top 50. That is
+why exact search stays the default. Raise `HNSW_EF_SEARCH` if you enable HNSW and need higher
+recall.
+
+### What was not verified
+
+- Real repositories such as `pallets/itsdangerous`.
+- fastembed or Ollama embeddings under `VECTOR_SEARCH=hnsw`.
+- Multi-repository databases, where a global HNSW scan is filtered by `repository_id`.
+- GPU or a pgvector release newer than the embedded 0.6.x build used here.

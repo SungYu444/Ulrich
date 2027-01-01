@@ -291,7 +291,7 @@ export interface SystemInfo {
   deployment_mode: 'local' | 'shared'
   api_key_required: boolean
   llm: { provider: string; model: string | null; endpoint_is_local: boolean | null; cloud_allowed_by_deployment: boolean }
-  embeddings: { provider: string; model: string | null; leaves_machine: boolean }
+  embeddings: { provider: string; model: string | null; leaves_machine: boolean; vector_search?: string }
   github: { token_configured: boolean }
   limits: Record<string, number>
   retention: { investigation_days: number }

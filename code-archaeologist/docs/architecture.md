@@ -60,7 +60,8 @@ the LLM provider. Embeddings can be (re)computed independently of ingestion.
 - `pull_requests`, `issues`, `gh_comments`, `pr_commits`, `pr_issue_links`, `github_sync_states`.
 - `doc_chunks` — path, commit, title, heading path, line range, content hash, content.
 - `evidence_items` — unified search projection of commits, PRs, issues, comments, doc chunks,
-  symbols with `tsvector` and `vector(384)`.
+  symbols with `tsvector` and an untyped `vector`. Optional HNSW indexes are created per
+  embedding dimension after evidence is embedded (ADR 0009).
 - `investigations` — stored questions and structured results (subject to retention).
 
 ## Key flows
@@ -74,7 +75,8 @@ Next, parse code and chunk docs, update the evidence index and embeddings, and s
 index state.
 
 **Search** (`POST /api/search`): candidate generators (FTS, keyword, vector, graph) → weighted
-RRF → rerank → items with provenance and per-source ranks.
+RRF → rerank → items with provenance and per-source ranks. Vector candidates use an exact
+cosine scan by default; `VECTOR_SEARCH=hnsw` uses the optional HNSW index (ADR 0009).
 
 **Investigation** (`POST /api/investigations`): resolve subject (symbol / file / line range, or a
 commit) and optional revision (`commit` SHA or `branch` tip) → blame + `log -L` (line history) and

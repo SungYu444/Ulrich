@@ -31,6 +31,7 @@ from app.db.models import (
     Symbol,
 )
 from app.logging_setup import get_logger
+from app.retrieval.ann import ensure_hnsw_indexes
 from app.retrieval.embeddings import Embedder, get_embedder
 from app.security.redaction import redact
 
@@ -175,6 +176,12 @@ def refresh_evidence(s: Session, repository_id: uuid.UUID, parts: tuple[str, ...
     s.flush()
     if embed:
         stats.update(embed_pending(s, repository_id))
+        try:
+            with s.begin_nested():
+                stats.update(ensure_hnsw_indexes(s))
+        except Exception as exc:  # index build must not fail indexing; exact search still works
+            log.warning("hnsw_index_failed", repository_id=str(repository_id), error=redact(str(exc))[:500])
+            stats["hnsw_error"] = redact(str(exc))[:500]
     stats["duration_ms"] = round((time.perf_counter() - started) * 1000)
     return stats
 

@@ -46,7 +46,7 @@ Each row has:
 - **Provenance:** `source_type`, `source_key`, `path`, line range, `url`, revision and
   `occurred_at`.
 - **Body:** the redacted body.
-- **Search columns:** a `tsvector`, plus an optional `vector(384)` with the embedding model name.
+- **Search columns:** a `tsvector`, plus an optional untyped `vector` with the embedding model name.
 
 The index is rebuilt idempotently after indexing and after GitHub sync. A row keeps its embedding
 when its embedding input is unchanged, so incremental runs only embed new or changed items.
@@ -66,9 +66,11 @@ and content hash.
 | `ollama` | Local `/api/embed`; a non-loopback URL needs `ALLOW_CLOUD_LLM`. Set `EMBEDDING_MODEL` to an Ollama embedding model such as `all-minilm`. | to the Ollama host |
 | `none` | Disables the vector generator. | none |
 
-There is no ANN index (HNSW or IVFFlat) yet. Vector search is an exact scan restricted to rows
-embedded by the active model, which is adequate at the evaluated scale (about 900 evidence rows
-for itsdangerous).
+Exact cosine search is the default (`VECTOR_SEARCH=exact`) and is restricted to rows embedded
+by the active model. After embeddings are written, Ulrich also builds an optional HNSW
+expression index per observed dimension (`ix_evidence_hnsw_<dim>`). Set `VECTOR_SEARCH=hnsw`
+to use that index. If the index is missing, search falls back to the exact scan. See ADR 0009
+and `docs/evaluation.md`.
 
 ## 3. Candidate generators and fusion (`app/retrieval/search.py`, ADR 0003)
 
@@ -76,7 +78,7 @@ for itsdangerous).
 |---|---|---|
 | `fulltext` | 1.0 | Postgres FTS. OR-ed terms in the `english` and `simple` configurations, ranked by `ts_rank_cd`. |
 | `keyword` | 1.0 | Escaped `ILIKE` on identifier-shaped tokens from the query, plus the requested symbol. |
-| `vector` | 0.7 | Cosine distance (pgvector). |
+| `vector` | 0.7 | Cosine distance (pgvector). Exact by default; optional HNSW. |
 | `target` | 1.2 | Evidence for the resolved symbol and its file, including earlier paths of renamed files. |
 | `history` | 1.5 | Commits from the target's line-range or path history. |
 | `links` | 1.5 | PRs containing those commits, issues linked to them, and their comments. Explicit links rank before inferred ones. |
