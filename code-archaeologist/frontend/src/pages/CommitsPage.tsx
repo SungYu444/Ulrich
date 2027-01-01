@@ -134,7 +134,7 @@ function CommitDetailView({ repo, sha }: { repo: Repository; sha: string }) {
                 <li key={`${f.old_path ?? ''}${f.path}`} className="flex flex-wrap items-center gap-2">
                   <Badge tone={f.change_type === 'D' ? 'red' : f.change_type === 'A' ? 'green' : f.change_type === 'R' ? 'violet' : 'slate'}>{f.change_type}</Badge>
                   {f.change_type === 'D' ? <PathText className="font-mono text-xs" value={f.path} /> : (
-                    <Link className="link font-mono text-xs" to={codeHref(repo.id, f.path)}><PathText value={f.path} /></Link>
+                    <Link className="link font-mono text-xs" to={codeHref(repo.id, f.path, null, null, c.sha)}><PathText value={f.path} /></Link>
                   )}
                   {f.old_path && <span className="font-mono text-xs text-[var(--secondary)]">← <PathText value={f.old_path} /></span>}
                   {f.additions !== null && (

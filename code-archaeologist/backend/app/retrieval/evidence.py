@@ -19,6 +19,7 @@ from sqlalchemy import Text, all_, bindparam, case, delete, or_, select, true, u
 from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.db.models import (
     Commit,
     CommitFile,
@@ -178,7 +179,8 @@ def refresh_evidence(s: Session, repository_id: uuid.UUID, parts: tuple[str, ...
         stats.update(embed_pending(s, repository_id))
         try:
             with s.begin_nested():
-                stats.update(ensure_hnsw_indexes(s))
+                if get_settings().vector_search == "hnsw":
+                    stats.update(ensure_hnsw_indexes(s))
         except Exception as exc:  # index build must not fail indexing; exact search still works
             log.warning("hnsw_index_failed", repository_id=str(repository_id), error=redact(str(exc))[:500])
             stats["hnsw_error"] = redact(str(exc))[:500]

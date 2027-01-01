@@ -21,5 +21,6 @@ describe('sourceLink', () => {
   })
   it('omits the end line for a single line', () => {
     expect(codeHref('r', 'a.py', 4, 4)).toBe('/repositories/r?path=a.py&line=4')
+    expect(codeHref('r', 'a.py', 4, 4, 'abc123')).toBe('/repositories/r?path=a.py&line=4&commit=abc123')
   })
 })

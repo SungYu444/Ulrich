@@ -46,7 +46,7 @@ and interactive docs at `/docs`. All bodies are JSON.
 | GET | `/api/repositories/{id}/commits` | `path`, `limit`, `offset` | Commits, newest first. With `path`, only commits that touched it, following renames through file lineage. |
 | GET | `/api/repositories/{id}/commits/{sha}` | — | Commit detail: parents, `is_merge`, changed files (change type, old path, additions and deletions), linked PRs and issues (`null` when GitHub is not synced). |
 | GET | `/api/repositories/{id}/files` | `prefix`, `include_deleted` | File inventory: language, content hash, parse status, lineage. |
-| GET | `/api/repositories/{id}/file` | `path` (required) | Redacted current content plus metadata. Rejects `..`, absolute paths and NUL. |
+| GET | `/api/repositories/{id}/file` | `path` (required), `commit` | Redacted content plus metadata. With `commit`, reads that revision and returns symbols parsed from it. Rejects `..`, absolute paths and NUL. |
 | GET | `/api/repositories/{id}/history` | `path`, `start_line`, `end_line` (all required), `max_commits` | Line-range history via `git log -L` and blame. |
 | GET | `/api/repositories/{id}/related-files` | `path` (required) | `imports`, `imported_by`, and `co_changed` (files changed in the same commits, with `shared_commits`). |
 

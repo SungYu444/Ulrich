@@ -58,6 +58,7 @@ export interface FileContent {
   content: string | null
   commit_sha: string | null
   path_history: string[]
+  symbols?: Symbol[]
 }
 
 export interface Symbol {
