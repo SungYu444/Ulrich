@@ -25,7 +25,7 @@ tied to its sources.
   re-indexing and content-hash deduplication. Indexing runs as a database-backed background job,
   with progress and error reporting.
 - **Source code intelligence.** Tree-sitter extracts functions, classes, methods and imports for
-  Python, TypeScript/TSX, JavaScript, Go, Java, Rust and C#. Symbol identities survive file renames. The tool links
+  Python, TypeScript/TSX, JavaScript, Go, Java, Rust, C#, Kotlin, Ruby, C and C++. Symbol identities survive file renames. The tool links
   imports, co-changes and per-symbol commit history.
 - **GitHub integration (optional, read-only).**
   - Syncs PRs, issues, review comments, PR-to-commit associations and closing references.
@@ -230,7 +230,7 @@ keeps documented and undocumented reasons apart, not that it matches a general b
 1. Evaluate embedding providers and LLM narration on real repositories, with a larger labelled
    question set. Fixture results for embeddings and narration are in `docs/evaluation.md`.
 2. Re-measure HNSW recall and latency on large real repositories before considering it as the default. HNSW indexes are built only when `VECTOR_SEARCH=hnsw`.
-3. Add Tree-sitter grammars for further languages (Kotlin, Ruby, C/C++ and others) through the existing parser interface. Java, Rust and C# are supported.
+3. Add Tree-sitter grammars for further languages through the existing parser interface. Kotlin, Ruby, C and C++ are supported. `.h` files are parsed as C.
 4. Keep the Docker Compose CI job passing, including fixture indexing through `/repos`.
 
 ## Running the tests

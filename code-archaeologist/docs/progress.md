@@ -845,7 +845,31 @@ Checked here: backend 120 tests, frontend unit tests, and Playwright 5 passed. T
 All phases are implemented. Recommended follow-ups:
 - Evaluate embedding providers and LLM narration on real repositories.
 - Re-measure HNSW on large real repositories before considering it as the default.
-- Add further Tree-sitter languages such as Kotlin, Ruby, C and C++.
+- Add further Tree-sitter languages beyond Kotlin, Ruby, C and C++.
+
+## Kotlin, Ruby, C, and C++ language support — Verified (fixture-style repos)
+
+Kotlin, Ruby, C and C++ were added through the existing Tree-sitter parser interface: grammar
+wheels, extractors, `CODE_LANGUAGES`, and import resolution. Earlier languages are unchanged.
+`.h` files stay classified as C.
+
+Extracted symbols:
+- Kotlin: classes, interfaces, enums, objects, functions, methods, properties.
+- Ruby: classes, modules (stored as `interface`), methods, singleton methods, constants.
+- C: functions, structs, unions, enums, typedefs, struct fields, `#include`.
+- C++: the C set plus classes, namespaces, and out-of-line method definitions.
+
+Import resolution stays inside the repository:
+- Kotlin: roots such as `src/main/kotlin` and matching `.kt` files.
+- Ruby: `require` / `require_relative`, including `lib/`.
+- C and C++: quoted includes relative to the including file, then `include/` and `src/`.
+
+**Tests executed on this Linux host:** `uv run pytest -q` → **125 passed**. `ruff check` clean.
+Not verified: real-world Kotlin, Ruby, C or C++ repositories.
+
+Review fixes: one-line Kotlin class bodies are recovered from parse errors, wildcard imports keep
+`.*`, C function pointers are not stored as functions, C++ destructors and operators keep their
+names, and angle-bracket includes are not resolved to a local file with the same name.
 
 ## Code browser syntax highlighting
 
