@@ -188,8 +188,8 @@ def test_evidence_refresh_is_incremental(client, fixture_repo):
     first = _index(client, rid)["stats"]["evidence"]
     again = _index(client, rid)["stats"]["evidence"]
     assert again["upserted"] == 0 and again["embedded"] == 0 and again["deleted"] == 0
-    assert first.get("hnsw_indexes") == [384]
-    assert again.get("hnsw_indexes") == [384]
+    assert not first.get("hnsw_indexes")
+    assert not again.get("hnsw_indexes")
 
     (path / "docs" / "caching.md").write_text("# Caching\n\nTTL rationale is unknown.\n")
     _git(path, "add", "-A")
@@ -235,22 +235,29 @@ def test_search_validation_and_degradation(client, fixture_repo, monkeypatch):
     assert res["generators"]["vector"] == 0 and res["results"]
 
 
-def test_hnsw_index_built_for_hash_embeddings(client, fixture_repo, database_url):
+def test_hnsw_index_built_for_hash_embeddings(client, fixture_repo, database_url, monkeypatch):
     from sqlalchemy import create_engine, text
+
+    from app.config import get_settings
 
     path, shas = fixture_repo
     rid = _register(client, path)["id"]
-    ev = _index(client, rid)["stats"]["evidence"]
-    assert ev["hnsw_indexes"] == [384]
-    engine = create_engine(database_url)
-    with engine.connect() as conn:
-        names = [r[0] for r in conn.execute(text(
-            "SELECT indexname FROM pg_indexes WHERE tablename = 'evidence_items' ORDER BY 1"))]
-        definition = conn.execute(text(
-            "SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_evidence_hnsw_384'")).scalar()
-    engine.dispose()
-    assert "ix_evidence_hnsw_384" in names
-    assert "hnsw" in definition and "vector(384)" in definition and "vector_cosine_ops" in definition
+    monkeypatch.setenv("VECTOR_SEARCH", "hnsw")
+    get_settings.cache_clear()
+    try:
+        ev = _index(client, rid)["stats"]["evidence"]
+        assert ev["hnsw_indexes"] == [384]
+        engine = create_engine(database_url)
+        with engine.connect() as conn:
+            names = [r[0] for r in conn.execute(text(
+                "SELECT indexname FROM pg_indexes WHERE tablename = 'evidence_items' ORDER BY 1"))]
+            definition = conn.execute(text(
+                "SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_evidence_hnsw_384'")).scalar()
+        engine.dispose()
+        assert "ix_evidence_hnsw_384" in names
+        assert "hnsw" in definition and "vector(384)" in definition and "vector_cosine_ops" in definition
+    finally:
+        get_settings.cache_clear()
 
     # Default VECTOR_SEARCH=exact still finds the documented security sources.
     res = _search(client, rid, "Why does export_notes perform a manual permission check instead of the middleware?",
@@ -266,9 +273,9 @@ def test_hnsw_search_finds_documented_rationale(client, fixture_repo, monkeypatc
 
     path, shas = fixture_repo
     rid = _register(client, path)["id"]
-    _index(client, rid)
     monkeypatch.setenv("VECTOR_SEARCH", "hnsw")
     get_settings.cache_clear()
+    _index(client, rid)
     try:
         res = _search(client, rid, "Why does export_notes perform a manual permission check instead of the middleware?",
                       file_path="src/export.py", symbol="export_notes")
@@ -309,12 +316,19 @@ def test_hnsw_falls_back_to_exact_when_index_missing(client, fixture_repo, datab
         get_settings.cache_clear()
 
 
-def test_exact_search_query_does_not_use_hnsw_index(client, fixture_repo, database_url):
+def test_exact_search_query_does_not_use_hnsw_index(client, fixture_repo, database_url, monkeypatch):
     from sqlalchemy import create_engine, text
+
+    from app.config import get_settings
 
     path, _ = fixture_repo
     rid = _register(client, path)["id"]
-    _index(client, rid)
+    monkeypatch.setenv("VECTOR_SEARCH", "hnsw")
+    get_settings.cache_clear()
+    try:
+        _index(client, rid)
+    finally:
+        get_settings.cache_clear()
     engine = create_engine(database_url)
     with engine.begin() as conn:
         # Enough rows that a sequential sort is more expensive than the HNSW index.

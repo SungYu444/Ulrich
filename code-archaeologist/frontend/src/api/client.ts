@@ -44,7 +44,8 @@ export const api = {
   jobs: (status?: Job['status'], limit = 20) => request<Job[]>(`/api/jobs${qs({ status, limit })}`),
 
   files: (id: string) => request<RepoFile[]>(`/api/repositories/${enc(id)}/files`),
-  file: (id: string, path: string) => request<FileContent>(`/api/repositories/${enc(id)}/file${qs({ path })}`),
+  file: (id: string, path: string, commit?: string | null) =>
+    request<FileContent>(`/api/repositories/${enc(id)}/file${qs({ path, commit })}`),
   symbols: (id: string, params: { path?: string; q?: string; limit?: number }) =>
     request<Symbol[]>(`/api/repositories/${enc(id)}/symbols${qs(params)}`),
   symbolHistory: (id: string, symbolId: number) =>

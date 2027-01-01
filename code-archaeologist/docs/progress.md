@@ -830,6 +830,16 @@ that password, `ALLOWED_REPO_ROOTS` stayed `/repos`, `OLLAMA_BASE_URL` stayed
 from the rendered backend environment. Loading the same file through `Settings` left `API_KEY`,
 `GITHUB_TOKEN`, `LLM_API_KEY` and `LLM_BASE_URL` unset and kept the native Ollama default.
 
+## Browse a file at a commit
+
+`GET /api/repositories/{id}/file` accepts an optional `commit`. The explorer opens that revision
+when the URL contains `commit`, including from a commit's changed-file list and from an
+investigation excerpt. Symbols in that view are parsed from the revision. Search still uses the
+indexed snapshot. HNSW indexes are built only when `VECTOR_SEARCH=hnsw`.
+
+Checked here: backend 120 tests, frontend unit tests, and Playwright 5 passed. The explorer showed
+`src/export.py` at the export commit without the later manual `check_permission` call.
+
 ## Next steps
 
 All phases are implemented. Recommended follow-ups:

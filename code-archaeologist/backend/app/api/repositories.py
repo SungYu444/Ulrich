@@ -28,8 +28,10 @@ from app.errors import AppError, ConflictError, NotFoundError
 from app.gitops.history import GitRepository
 from app.gitops.runner import GitError, GitRunner, validate_ref
 from app.ingestion.history_queries import commits_for_paths, path_history
+from app.ingestion.languages import CODE_LANGUAGES, detect_language
 from app.jobs import enqueue, latest_jobs
 from app.maintenance import gc_file_contents
+from app.parsing.extract import parse_source
 from app.security.paths import resolve_repository_path, validate_repo_relative_path
 from app.security.redaction import redact
 
@@ -252,9 +254,14 @@ def list_files(repository_id: uuid.UUID, include_deleted: bool = False,
 
 
 @router.get("/{repository_id}/file")
-def get_file(repository_id: uuid.UUID, path: str = Query(max_length=4096), db: Session = Depends(get_db)) -> dict:
+def get_file(repository_id: uuid.UUID, path: str = Query(max_length=4096),
+             commit: str | None = Query(default=None, max_length=64),
+             db: Session = Depends(get_db)) -> dict:
     repo = get_repo(db, repository_id)
     validate_repo_relative_path(path)
+    history = path_history(db, repo.id, path)
+    if commit:
+        return _file_at_commit(repo, path, commit, history)
     f = db.scalar(select(File).where(File.repository_id == repo.id, File.path == path))
     if f is None:
         raise NotFoundError("File not found")
@@ -262,13 +269,46 @@ def get_file(repository_id: uuid.UUID, path: str = Query(max_length=4096), db: S
     if f.content_hash:
         fc = db.get(FileContent, f.content_hash)
         content = redact(fc.content) if fc else None
-    history = path_history(db, repo.id, path)
     return {
         "file": FileOut.model_validate(f).model_dump(),
         "name": PurePosixPath(path).name,
         "content": content,
         "commit_sha": repo.snapshot_commit_sha,
         "path_history": history,
+    }
+
+
+def _file_at_commit(repo: Repository, path: str, commit: str, history: list[str]) -> dict:
+    git = git_for(repo)
+    try:
+        sha = git.resolve_commit(commit)
+    except GitError as exc:
+        raise AppError(f"Commit not found: {commit}", code="unknown_commit") from exc
+    content = git.read_text_file(sha, path, get_settings().max_file_bytes)
+    if content is None:
+        raise NotFoundError("File not found at that commit")
+    language = detect_language(path)
+    symbols = []
+    if language in CODE_LANGUAGES:
+        for index, symbol in enumerate(parse_source(language, content).symbols, start=1):
+            symbols.append({
+                "id": index, "path": path, "language": language, "name": symbol.name,
+                "qualified_name": symbol.qualified_name, "kind": symbol.kind,
+                "parent_qualified_name": symbol.parent, "start_line": symbol.start_line,
+                "end_line": symbol.end_line, "signature": symbol.signature,
+                "docstring": symbol.docstring, "stable_key": "",
+            })
+    return {
+        "file": {
+            "id": 0, "path": path, "language": language, "size": len(content.encode("utf-8")),
+            "content_hash": None, "parse_status": "revision", "parse_error": None,
+            "is_deleted": False, "lineage_key": path,
+        },
+        "name": PurePosixPath(path).name,
+        "content": redact(content),
+        "commit_sha": sha,
+        "path_history": history,
+        "symbols": symbols,
     }
 
 

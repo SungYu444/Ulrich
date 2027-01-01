@@ -209,9 +209,10 @@ keeps documented and undocumented reasons apart, not that it matches a general b
   cited source. The deterministic narrator remains the default. See `docs/evaluation.md`.
 - **Rationale detection** is deterministic and conservative. Reasons phrased in different words
   from the question may be classified as *weak inference* or *unknown*, rather than as documented.
-- **Investigation scope.** A commit or branch can be chosen as input. Symbols, documentation and
-  search still come from the indexed snapshot; when the chosen revision differs, code and history
-  are read at that revision and sources that did not exist yet are omitted.
+- **Investigation scope.** A commit or branch can be chosen as input. The code browser can open a
+  file at that commit. Search and documentation still come from the indexed snapshot; when the
+  chosen revision differs, code and history are read at that revision and sources that did not
+  exist yet are omitted.
 - **GitHub coverage.** GitHub links created only through the UI (no text reference) are not
   captured, and PR commit lists are capped at 250 by GitHub's API.
 - **Docker Compose** brings up the database, API and frontend. Indexing through `/repos` and a
@@ -228,7 +229,7 @@ keeps documented and undocumented reasons apart, not that it matches a general b
 
 1. Evaluate embedding providers and LLM narration on real repositories, with a larger labelled
    question set. Fixture results for embeddings and narration are in `docs/evaluation.md`.
-2. Re-measure HNSW recall and latency on large real repositories before considering it as the default.
+2. Re-measure HNSW recall and latency on large real repositories before considering it as the default. HNSW indexes are built only when `VECTOR_SEARCH=hnsw`.
 3. Add Tree-sitter grammars for further languages (Kotlin, Ruby, C/C++ and others) through the existing parser interface. Java, Rust and C# are supported.
 4. Keep the Docker Compose CI job passing, including fixture indexing through `/repos`.
 

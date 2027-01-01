@@ -104,6 +104,19 @@ def test_full_index_captures_history_and_inventory(client, fixture_repo):
     assert detail["path_history"] == ["src/authz.py", "src/permissions.py"]
     assert "def check_permission" in detail["content"]
 
+    older = client.get(f"/api/repositories/{repo['id']}/file",
+                       params={"path": "src/export.py", "commit": shas["export"]})
+    assert older.status_code == 200, older.text
+    body = older.json()
+    assert body["commit_sha"] == shas["export"]
+    assert "check_permission" not in body["content"]
+    assert any(s["qualified_name"] == "export_notes" for s in body["symbols"])
+    current = client.get(f"/api/repositories/{repo['id']}/file", params={"path": "src/export.py"}).json()
+    assert "check_permission" in current["content"]
+    missing = client.get(f"/api/repositories/{repo['id']}/file",
+                         params={"path": "src/export.py", "commit": "deadbeef"})
+    assert missing.status_code == 400
+
 
 def test_secrets_are_redacted_in_api_output(client, fixture_repo, fixture_builder):
     path, _ = fixture_repo

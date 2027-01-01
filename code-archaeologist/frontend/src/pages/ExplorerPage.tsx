@@ -127,20 +127,29 @@ function RelatedFiles({ repoId, path }: { repoId: string; path: string }) {
 
 function Explorer({ repo }: { repo: Repository }) {
   const [path, sel, symbolId, update] = useSelection()
+  const [sp] = useSearchParams()
+  const commit = sp.get('commit')
   const files = useQuery({ queryKey: ['files', repo.id], queryFn: () => api.files(repo.id), enabled: !!repo.snapshot_commit_sha })
-  const file = useQuery({ queryKey: ['file', repo.id, path], queryFn: () => api.file(repo.id, path!), enabled: !!path })
-  const symbols = useQuery({ queryKey: ['symbols', repo.id, path], queryFn: () => api.symbols(repo.id, { path: path!, limit: 500 }), enabled: !!path })
+  const file = useQuery({ queryKey: ['file', repo.id, path, commit], queryFn: () => api.file(repo.id, path!, commit), enabled: !!path })
+  const symbols = useQuery({
+    queryKey: ['symbols', repo.id, path, commit],
+    queryFn: async () => commit ? (await api.file(repo.id, path!, commit)).symbols ?? [] : api.symbols(repo.id, { path: path!, limit: 500 }),
+    enabled: !!path,
+  })
   const activeSymbol = symbols.data?.find((s) => s.id === symbolId) ?? null
   const pickSymbol = (s: Symbol) => update({ symbol: String(s.id), line: String(s.start_line), end: String(s.end_line) })
   const pickLines = (r: LineRange) => update({ symbol: null, line: String(r.start), end: r.end !== r.start ? String(r.end) : null })
 
-  const target = activeSymbol
-    ? { file_path: path!, symbol: activeSymbol.qualified_name }
-    : sel
-      ? { file_path: path!, start_line: sel.start, end_line: sel.end }
-      : path
-        ? { file_path: path }
-        : {}
+  const target = {
+    ...(activeSymbol
+      ? { file_path: path!, symbol: activeSymbol.qualified_name }
+      : sel
+        ? { file_path: path!, start_line: sel.start, end_line: sel.end }
+        : path
+          ? { file_path: path }
+          : {}),
+    ...(commit ? { commit } : {}),
+  }
 
   return (
     <div className="grid-15 grid min-w-0 items-start gap-4 border border-[var(--rule)] p-3 md:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)_360px]">
@@ -149,7 +158,7 @@ function Explorer({ repo }: { repo: Repository }) {
         {files.isError && <ErrorState error={files.error} />}
         {files.data && (
           <div className="max-h-[36vh] min-w-0 overflow-auto md:max-h-[75vh]">
-            <FileTree files={files.data} selected={path} onSelect={(p) => update({ path: p, line: null, end: null, symbol: null })} />
+            <FileTree files={files.data} selected={path} onSelect={(p) => update({ path: p, line: null, end: null, symbol: null, commit })} />
           </div>
         )}
       </Card>
@@ -165,6 +174,7 @@ function Explorer({ repo }: { repo: Repository }) {
                 {file.data?.file.language && <Badge>{file.data.file.language}</Badge>}
                 {file.data?.file.parse_status && <Badge tone={file.data.file.parse_status === 'failed' ? 'red' : 'slate'}>{file.data.file.parse_status}</Badge>}
                 {file.data?.commit_sha && <span className="font-mono">@ {shortSha(file.data.commit_sha)}</span>}
+                {commit && <Badge>revision</Badge>}
               </span>
             }
           >

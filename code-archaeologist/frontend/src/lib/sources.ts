@@ -9,10 +9,11 @@ export interface SourceLink {
 
 type Sourceish = Pick<Evidence, 'source_type' | 'source_key' | 'url' | 'path' | 'start_line' | 'end_line' | 'meta'> | SearchResult
 
-export function codeHref(repoId: string, path: string, start?: number | null, end?: number | null): string {
+export function codeHref(repoId: string, path: string, start?: number | null, end?: number | null, commit?: string | null): string {
   const sp = new URLSearchParams({ path })
   if (start) sp.set('line', String(start))
   if (start && end && end !== start) sp.set('end', String(end))
+  if (commit) sp.set('commit', commit)
   return `/repositories/${repoId}?${sp.toString()}`
 }
 
@@ -23,7 +24,7 @@ export function sourceLink(repoId: string, s: Sourceish): SourceLink {
     case 'code':
     case 'symbol':
     case 'doc_chunk':
-      return { internal: s.path ? codeHref(repoId, s.path, s.start_line, s.end_line) : null, external: s.url }
+      return { internal: s.path ? codeHref(repoId, s.path, s.start_line, s.end_line, typeof meta.commit_sha === 'string' ? meta.commit_sha : null) : null, external: s.url }
     case 'commit':
       return { internal: `/repositories/${repoId}/commits/${s.source_key}`, external: s.url }
     case 'pull_request':
