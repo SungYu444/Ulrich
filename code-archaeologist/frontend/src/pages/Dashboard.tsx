@@ -3,6 +3,8 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import type { Repository } from '../api/types'
+import { AsciiPlate } from '../components/AsciiPlate'
+import { PathText } from '../components/PathText'
 import { Badge, Card, ConfidenceBadge, EmptyState, ErrorState, JobBadge, PageHeader, Spinner } from '../components/ui'
 import { formatDateTime, shortSha } from '../lib/format'
 
@@ -48,12 +50,12 @@ function RegisterForm() {
     <form onSubmit={submit} className="space-y-3" aria-label="Register a local repository">
       <div>
         <label htmlFor="reg-path" className="label">
-          Local Git repository path <span className="text-red-700">*</span>
+          Local Git repository path <span className="text-[var(--signal)]">*</span>
         </label>
         <input id="reg-path" className="input font-mono" required value={path} onChange={(e) => setPath(e.target.value)} placeholder="C:\src\my-project or /home/me/src/project" />
-        <p className="mt-1 text-xs text-slate-500">Must be inside a directory listed in ALLOWED_REPO_ROOTS on the server. Repository code is never executed.</p>
+        <p className="mt-1 meta">Must be inside a directory listed in ALLOWED_REPO_ROOTS on the server. Repository code is never executed.</p>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-3">
         <div>
           <label htmlFor="reg-name" className="label">Display name</label>
           <input id="reg-name" className="input" value={name} onChange={(e) => setName(e.target.value)} />
@@ -85,28 +87,28 @@ function RepositoryRow({ r }: { r: Repository }) {
   const progress = jobProgress(r)
   const busy = r.latest_job?.status === 'running' || r.latest_job?.status === 'queued'
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-      <div className="min-w-0 flex-1">
+    <li className="flex flex-col gap-3 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-2">
+      <div className="min-w-0 sm:flex-1">
         <Link to={`/repositories/${r.id}`} className="link font-medium">
           {r.name}
         </Link>
-        <p className="truncate font-mono text-xs text-slate-500" title={r.local_path}>
-          {r.local_path}
+        <p className="font-mono text-xs leading-5 text-[var(--secondary)]" title={r.local_path}>
+          <PathText value={r.local_path} />
         </p>
-        <p className="mt-1 text-xs text-slate-600">
+        <p className="mt-1 meta">
           {c.commits ?? 0} commits · {c.files ?? 0} files · {c.symbols ?? 0} symbols · {c.doc_chunks ?? 0} doc sections
           {r.github_owner ? ` · ${c.pull_requests ?? 0} PRs · ${c.issues ?? 0} issues` : ''}
         </p>
       </div>
-      <div className="flex flex-col items-start gap-1 text-xs text-slate-600 sm:items-end">
+      <div className="flex flex-col items-start gap-1 text-xs text-[var(--secondary)] sm:items-end">
         <JobBadge job={r.latest_job} />
-        {progress && <span>{progress}</span>}
+        {progress && <span className="meta">{progress}</span>}
         {r.snapshot_commit_sha && (
-          <span>
+          <span className="meta">
             {r.snapshot_branch} @ <span className="font-mono">{shortSha(r.snapshot_commit_sha)}</span>
           </span>
         )}
-        {r.latest_job?.status === 'failed' && <span className="max-w-xs truncate text-red-700" title={r.latest_job.error ?? ''}>{r.latest_job.error}</span>}
+        {r.latest_job?.status === 'failed' && <span className="max-w-xs truncate text-[var(--signal)]" title={r.latest_job.error ?? ''}>{r.latest_job.error}</span>}
       </div>
       <button type="button" className="btn-secondary" onClick={() => index.mutate()} disabled={busy || index.isPending} aria-label={`Re-index ${r.name}`}>
         {busy ? 'Indexing…' : 'Re-index'}
@@ -127,52 +129,53 @@ export function Dashboard() {
 
   return (
     <>
-      <PageHeader title="Dashboard" subtitle="Explain why code exists — with evidence from Git history, pull requests, issues and documentation." />
-      <div className="grid gap-5 xl:grid-cols-3">
+      <PageHeader kicker="Archive / Dashboard" title="Dashboard" subtitle="Explain why code exists — with evidence from Git history, pull requests, issues and documentation." />
+      <AsciiPlate kind="strata" />
+      <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-5 xl:col-span-2">
-          <Card title="Repositories">
+          <Card kicker="Catalog" title="Repositories">
             {repos.isLoading && <Spinner />}
             {repos.isError && <ErrorState error={repos.error} onRetry={() => void repos.refetch()} />}
             {repos.data && repos.data.length === 0 && <EmptyState title="No repositories registered yet">Register a local Git repository below to start.</EmptyState>}
             {repos.data && repos.data.length > 0 && (
-              <ul className="divide-y divide-slate-100">
+              <ul className="divide-y divide-[var(--rule)]">
                 {repos.data.map((r) => (
                   <RepositoryRow key={r.id} r={r} />
                 ))}
               </ul>
             )}
           </Card>
-          <Card title="Register a local repository">
+          <Card kicker="Accession" title="Register a local repository">
             <RegisterForm />
           </Card>
         </div>
         <div className="space-y-5">
-          <Card title="Recent investigations" actions={<Link to="/investigate" className="link text-xs">New investigation</Link>}>
+          <Card kicker="Field notes" title="Recent investigations" actions={<Link to="/investigate" className="link text-xs">New investigation</Link>}>
             {recent.isLoading && <Spinner />}
             {recent.isError && <ErrorState error={recent.error} />}
             {recent.data && recent.data.length === 0 && <EmptyState title="No investigations yet" />}
             {recent.data && recent.data.length > 0 && (
               <ul className="space-y-3">
                 {recent.data.map((i) => (
-                  <li key={i.id}>
-                    <Link to={`/investigations/${i.id}`} className="link text-sm font-medium">
+                  <li key={i.id} className="border-b border-[var(--rule)] pb-3 last:border-b-0">
+                    <Link to={`/investigations/${i.id}`} className="link narration text-sm font-medium">
                       {i.question}
                     </Link>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--secondary)]">
                       <ConfidenceBadge value={i.confidence} />
-                      <span>{i.repository_name}</span>
+                      <span className="meta">{i.repository_name}</span>
                       {i.target.symbol && <span className="font-mono">{i.target.symbol}</span>}
-                      <span>{formatDateTime(i.created_at)}</span>
+                      <span className="meta">{formatDateTime(i.created_at)}</span>
                     </div>
                   </li>
                 ))}
               </ul>
             )}
           </Card>
-          <Card title="Failed jobs">
+          <Card kicker="Exceptions" title="Failed jobs">
             {failed.isLoading && <Spinner />}
             {failed.isError && <ErrorState error={failed.error} />}
-            {failed.data && failed.data.length === 0 && <p className="text-sm text-slate-600">No failed jobs.</p>}
+            {failed.data && failed.data.length === 0 && <p className="text-sm text-[var(--secondary)]">No failed jobs.</p>}
             {failed.data && failed.data.length > 0 && (
               <ul className="space-y-2">
                 {failed.data.map((j) => (
@@ -182,9 +185,9 @@ export function Dashboard() {
                       <Link to={`/repositories/${j.repository_id}`} className="link">
                         {repoName(j.repository_id)}
                       </Link>
-                      <span className="text-xs text-slate-500">{formatDateTime(j.finished_at)}</span>
+                      <span className="meta">{formatDateTime(j.finished_at)}</span>
                     </div>
-                    <p className="mt-1 break-words text-xs text-red-800">{j.error}</p>
+                    <p className="mt-1 break-words text-xs text-[var(--signal)]">{j.error}</p>
                   </li>
                 ))}
               </ul>

@@ -24,9 +24,11 @@ export function InvestigationPage() {
   return (
     <>
       <PageHeader
+        kicker="Archive / Investigation"
+        tone="report"
         title={<RichText text={r.question} />}
         subtitle={
-          <span className="flex flex-wrap gap-x-3 text-xs">
+          <span className="flex flex-wrap gap-x-3 font-mono text-[11px] tracking-[0.04em]">
             {repo.data && <Link className="link" to={`/repositories/${repo.data.id}`}>{repo.data.name}</Link>}
             <span>{formatDateTime(r.created_at)}</span>
             <span>{r.narrator.kind === 'llm' ? `narrated by ${r.narrator.model}` : 'deterministic narration'}</span>
