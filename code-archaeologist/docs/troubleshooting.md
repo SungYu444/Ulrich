@@ -45,7 +45,8 @@ not occur. If it does, check that the registered path is the repository root.
 | Error / symptom | Fix |
 |---|---|
 | 400 `github_not_configured` | Set `github_owner` and `github_repo` on the repository. |
-| The sync job fails with a rate-limit message | Unauthenticated requests are limited by GitHub. Set `GITHUB_TOKEN` (read-only). The sync waits up to `GITHUB_MAX_RATE_WAIT_SECONDS` for a reset, then fails cleanly; the next incremental sync resumes from the stored watermarks. |
+| The sync job fails with a rate-limit message | Unauthenticated requests are limited by GitHub. Set `GITHUB_TOKEN` (read-only) or connect GitHub from Settings. The sync waits up to `GITHUB_MAX_RATE_WAIT_SECONDS` for a reset, then fails cleanly; the next incremental sync resumes from the stored watermarks. |
+| Connect GitHub is disabled | Set both `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`, and register the OAuth App callback as `GITHUB_OAUTH_REDIRECT_URL`. |
 | `pr_details_deferred > 0` in the sync stats | Per-sync detail calls are capped by `GITHUB_MAX_PR_DETAILS`. Run the sync again to continue. |
 | PRs are missing commit links | PR commit lists are capped at 250 commits by GitHub's API. Links made only through GitHub's UI (not in text) are not captured. |
 | Investigations say "GitHub is not configured" | This is expected for local-only use. The result lists it under *unknowns* rather than hiding it. |

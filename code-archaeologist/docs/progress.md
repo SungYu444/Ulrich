@@ -883,3 +883,13 @@ Checked here: `npm test` 19 passed, `oxlint`, `tsc`, `npm run build`, and Playwr
 against the fixture repository.
 
 Note: port 8000 may be occupied on this host; manual runs used `--port 8011`.
+
+## GitHub OAuth
+
+Settings can connect a GitHub account through an OAuth App. The callback stores the access token
+encrypted and never returns it. Sync prefers that token over `GITHUB_TOKEN`. The GitHub client
+still issues only GET requests. Commit history is still read from the local Git checkout.
+
+Checked here: `uv run pytest -q` → 128 passed, `ruff check` clean, frontend tests/lint/typecheck/build,
+and the Settings page Connect GitHub button redirecting to GitHub's sign-in page.
+A full GitHub login was not completed because this host has no registered OAuth App.

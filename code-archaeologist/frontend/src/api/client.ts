@@ -62,6 +62,9 @@ export const api = {
   commit: (id: string, sha: string) => request<CommitDetail>(`/api/repositories/${enc(id)}/commits/${enc(sha)}`),
 
   githubStatus: (id: string) => request<GithubStatus>(`/api/repositories/${enc(id)}/github/status`),
+  githubOauthStatus: () => request<{ oauth_configured: boolean; connected: boolean; login: string | null; scope: string | null }>('/api/github/oauth/status'),
+  githubOauthStart: () => request<{ authorize_url: string }>('/api/github/oauth/start', { method: 'POST' }),
+  githubOauthDisconnect: () => request<{ connected: boolean }>('/api/github/oauth/disconnect', { method: 'POST' }),
   githubSync: (id: string, full = false) => request<Job>(`/api/repositories/${enc(id)}/github/sync`, post({ full })),
   pull: (id: string, n: number) => request<Discussion>(`/api/repositories/${enc(id)}/pulls/${n}`),
   issue: (id: string, n: number) => request<Discussion>(`/api/repositories/${enc(id)}/issues/${n}`),

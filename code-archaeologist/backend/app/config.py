@@ -70,6 +70,14 @@ class Settings(BaseSettings):
 
     # GitHub
     github_token: SecretStr | None = None
+    github_client_id: str | None = None
+    github_client_secret: SecretStr | None = None
+    # Optional separate key for encrypting the stored OAuth token. Defaults to the client secret.
+    github_oauth_secret: SecretStr | None = None
+    github_oauth_redirect_url: str = "http://127.0.0.1:5173/api/github/oauth/callback"
+    github_oauth_frontend_url: str = "http://127.0.0.1:5173/settings"
+    github_oauth_scopes: str = "repo"
+    github_oauth_base_url: str = "https://github.com"
     github_api_url: str = "https://api.github.com"
     github_max_pages: int = Field(default=50, ge=1)
     github_timeout_seconds: float = 30.0

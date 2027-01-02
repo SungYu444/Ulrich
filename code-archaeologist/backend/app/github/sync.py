@@ -29,9 +29,13 @@ ClientFactory = Callable[[], GitHubClient]
 
 
 def default_client() -> GitHubClient:
+    from app.db.session import session_scope
+    from app.github.oauth import resolve_github_token
+
     s = get_settings()
-    token = s.github_token.get_secret_value() if s.github_token else None
-    return GitHubClient(s.github_api_url, token or None, timeout=s.github_timeout_seconds,
+    with session_scope() as db:
+        token = resolve_github_token(db)
+    return GitHubClient(s.github_api_url, token, timeout=s.github_timeout_seconds,
                         max_pages=s.github_max_pages, max_rate_wait=s.github_max_rate_wait_seconds)
 
 

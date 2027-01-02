@@ -6,7 +6,8 @@ and interactive docs at `/docs`. All bodies are JSON.
 ## Conventions
 
 - **Auth:** in `DEPLOYMENT_MODE=local` there is none. In `shared` mode every `/api/*` request
-  needs `Authorization: Bearer <API_KEY>`; `/health` and `/ready` stay open.
+  needs `Authorization: Bearer <API_KEY>`; `/health`, `/ready`, and `GET /api/github/oauth/callback` stay open.
+  The callback is protected by a one-time `state` value created by the authenticated start request.
 - **Errors** use one envelope:
   `{"error": {"code": "...", "message": "...", "request_id": "...", "details": [...]}}`.
   - Validation errors return 422 with `code: "validation_error"`, and `details` lists the fields.
@@ -70,6 +71,10 @@ and interactive docs at `/docs`. All bodies are JSON.
 
 | Method | Path | Description |
 |---|---|---|
+| GET | `/api/github/oauth/status` | Whether OAuth is configured, and the connected login. Never returns the token. |
+| POST | `/api/github/oauth/start` | Returns a GitHub authorize URL. Requires `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. |
+| GET | `/api/github/oauth/callback` | GitHub redirects here. Exchanges the code, stores the token encrypted, and redirects to the frontend settings page. |
+| POST | `/api/github/oauth/disconnect` | Deletes the stored OAuth connection. |
 | POST | `/api/repositories/{id}/github/sync` | Queue a sync. Body: `{"full": false}`. Returns 400 `github_not_configured` if the owner or repository is not set. |
 | GET | `/api/repositories/{id}/github/status` | `configured`, `token_configured`, and sync state: per-resource watermarks, last start, success and error, and rate-limit remaining and reset. |
 | GET | `/api/repositories/{id}/pulls` | `q`, `state`, `limit`, `offset`. |

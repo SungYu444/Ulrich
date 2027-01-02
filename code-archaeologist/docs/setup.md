@@ -96,7 +96,7 @@ steps work against the API; see `docs/api.md`.
 
 | Feature | Configuration |
 |---|---|
-| GitHub PRs, issues and reviews | Set `GITHUB_TOKEN` to a fine-grained, read-only token (Metadata, Contents, Pull requests and Issues: *read*). Set `github_owner` and `github_repo` on the repository (on registration, in Repository settings, or via `PATCH`). Then click **Sync (incremental)** in Repository settings. Without a token, public repositories are limited to GitHub's unauthenticated rate limit. |
+| GitHub PRs, issues and reviews | Set `github_owner` and `github_repo` on the repository (on registration, in Repository settings, or via `PATCH`). Then click **Sync (incremental)** in Repository settings. For a higher rate limit, either set `GITHUB_TOKEN` to a fine-grained, read-only token, or create a GitHub OAuth App and set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`, then use **Connect GitHub** on the Settings page. A connected OAuth account takes precedence over `GITHUB_TOKEN`. Commit history still comes from the local Git checkout. Without a token, public repositories are limited to GitHub's unauthenticated rate limit. |
 | Local semantic embeddings | `uv sync --extra fastembed`, then `EMBEDDING_PROVIDER=fastembed`. Model weights are downloaded once from Hugging Face. Hash remains the default. |
 | Ollama narration or embeddings | `LLM_PROVIDER=ollama`, `LLM_MODEL=llama3.1` and `OLLAMA_BASE_URL=http://localhost:11434`; for embeddings, `EMBEDDING_PROVIDER=ollama` and `EMBEDDING_MODEL` set to an installed Ollama embedding model such as `all-minilm`. The default `EMBEDDING_MODEL` is a fastembed Hugging Face id and Ollama rejects it. |
 | OpenAI-compatible LLM | `LLM_PROVIDER=openai_compatible`, `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`. Cloud use additionally requires `ALLOW_CLOUD_LLM=true`, plus `allow_cloud_llm` on both the repository and the request. |
@@ -168,7 +168,12 @@ Every setting comes from `backend/app/config.py`. The same names, with safe defa
 | `LLM_MODEL` / `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_TIMEOUT_SECONDS` / `LLM_MAX_TOKENS` | `llama3.1` / unset / unset / `120` / `1024` | LLM narrator settings. `LLM_MAX_TOKENS` caps generation so a model that does not stop cannot fill the context window. |
 | `ALLOW_CLOUD_LLM` | `false` | Global gate before any repository text may leave the host. |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Compose defaults to `http://host.docker.internal:11434`. Loopback and `host.docker.internal` are local; any other host requires `ALLOW_CLOUD_LLM`. |
-| `GITHUB_TOKEN` | unset | Optional read-only token. Never returned by the API or logged. |
+| `GITHUB_TOKEN` | unset | Optional read-only token. Never returned by the API or logged. A connected OAuth account takes precedence. |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | unset | GitHub OAuth App credentials. Both are required before **Connect GitHub** is enabled. |
+| `GITHUB_OAUTH_SECRET` | client secret | Encrypts the stored OAuth token. |
+| `GITHUB_OAUTH_REDIRECT_URL` | `http://127.0.0.1:5173/api/github/oauth/callback` | Must match the OAuth App callback URL. The Vite proxy forwards `/api` to the backend. |
+| `GITHUB_OAUTH_FRONTEND_URL` | `http://127.0.0.1:5173/settings` | Where the callback sends the browser after login. |
+| `GITHUB_OAUTH_SCOPES` | `repo` | Scope requested from GitHub. Sync still issues only GET requests. |
 | `GITHUB_API_URL` | `https://api.github.com` | Must be https. |
 | `GITHUB_MAX_PAGES` / `GITHUB_MAX_PR_DETAILS` | `50` / `500` | Limits per sync. |
 | `GITHUB_TIMEOUT_SECONDS` / `GITHUB_MAX_RATE_WAIT_SECONDS` | `30` / `90` | Request timeout; longest wait for a rate-limit reset. |

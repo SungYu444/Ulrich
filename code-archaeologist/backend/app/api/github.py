@@ -12,10 +12,10 @@ from sqlalchemy.orm import Session
 
 from app.api.repositories import get_repo
 from app.api.schemas import JobOut
-from app.config import get_settings
 from app.db.models import GhComment, GithubSyncState, Issue, Job, PullRequest
 from app.db.session import get_db
 from app.errors import AppError, NotFoundError
+from app.github.oauth import resolve_github_token
 from app.jobs import enqueue
 from app.security.redaction import redact
 
@@ -64,11 +64,10 @@ def github_status(repository_id: uuid.UUID, db: Session = Depends(get_db)) -> di
     st = db.get(GithubSyncState, repo.id)
     jobs = db.scalars(select(Job).where(Job.repository_id == repo.id, Job.kind == "github_sync")
                       .order_by(Job.created_at.desc()).limit(5))
-    s = get_settings()
     return {
         "configured": bool(repo.github_owner and repo.github_repo),
         "github": f"{repo.github_owner}/{repo.github_repo}" if repo.github_owner else None,
-        "token_configured": bool(s.github_token and s.github_token.get_secret_value()),  # never the token itself
+        "token_configured": bool(resolve_github_token(db)),  # never the token itself
         "state": None if st is None else {
             "pulls_synced_until": st.pulls_synced_until, "issues_synced_until": st.issues_synced_until,
             "comments_synced_until": st.comments_synced_until,

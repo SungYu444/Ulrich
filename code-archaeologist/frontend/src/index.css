@@ -474,26 +474,6 @@ input[type='checkbox'] {
     background: #2a2925;
     border-color: #2a2925;
   }
-  .btn-primary:disabled,
-  .btn-secondary:disabled,
-  .btn-danger:disabled {
-    cursor: not-allowed;
-  }
-  .btn-primary:disabled {
-    border-color: #6f6d66;
-    background: #6f6d66;
-    color: var(--paper);
-    box-shadow: none;
-  }
-  .btn-secondary:disabled {
-    color: var(--secondary);
-    border-color: var(--rule);
-  }
-  .btn-danger:disabled {
-    color: #8a3a2e;
-    border-color: rgba(158, 59, 46, 0.35);
-  }
-
   .btn-secondary {
     display: inline-flex;
     align-items: center;
@@ -531,6 +511,27 @@ input[type='checkbox'] {
   }
   .btn-danger:hover:not(:disabled) {
     background: rgba(195, 77, 60, 0.08);
+  }
+  .btn-primary:disabled,
+  .btn-secondary:disabled,
+  .btn-danger:disabled {
+    cursor: not-allowed;
+  }
+  .btn-primary:disabled {
+    border-color: #6f6d66;
+    background: #6f6d66;
+    color: var(--paper);
+    box-shadow: none;
+  }
+  .btn-secondary:disabled {
+    color: var(--muted);
+    border-color: var(--rule);
+    background: transparent;
+    opacity: 0.55;
+  }
+  .btn-danger:disabled {
+    color: #8a3a2e;
+    border-color: rgba(158, 59, 46, 0.35);
   }
 
   .input {

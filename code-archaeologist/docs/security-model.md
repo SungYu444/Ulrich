@@ -3,7 +3,7 @@
 ## Assets
 
 - Source code and history of indexed repositories (may be private).
-- GitHub token (read-only, optional).
+- GitHub token (read-only, optional) and the GitHub OAuth token stored for a connected account.
 - LLM provider API keys (optional).
 - Stored investigations.
 
@@ -18,7 +18,7 @@
 | API arguments → Git | Option/argument injection | Argument arrays, `shell=False`, ref/sha validation regexes, `--end-of-options` and `--` separators |
 | Repository/PR text → LLM | Prompt injection | Evidence is passed as delimited, quoted data with explicit instructions that it is untrusted; output must match a JSON schema; citation IDs validated; classification computed deterministically and cannot be raised by the LLM |
 | Backend → LLM provider | Leakage of private code | `LLM_PROVIDER=none` by default; non-local providers need `ALLOW_CLOUD_LLM=true` and per-repo `allow_cloud_llm=true`; secrets redacted before sending |
-| Backend → GitHub | Token leakage / write actions | Token only from environment, never returned by API or logged; client issues only `GET` requests (enforced in code and tested) |
+| Backend → GitHub | Token leakage / write actions | `GITHUB_TOKEN` stays in the environment. An OAuth token is stored encrypted and never returned by the API or logged. The GitHub client issues only `GET` requests (enforced in code and tested). OAuth uses a one-time `state` value. |
 | Backend → network | SSRF to internal/metadata endpoints | No remote cloning is supported. GitHub base URL is fixed to `https://api.github.com` unless explicitly configured; LLM base URLs are explicit configuration, not request input |
 | Logs | Credential leakage | Structured logging processor redacts token/key patterns and sensitive keys |
 | HTTP clients | Abuse / DoS | Request body size limit, pagination caps, optional API key (`API_KEY`) required in `shared` deployment mode; CORS restricted to configured origins |
